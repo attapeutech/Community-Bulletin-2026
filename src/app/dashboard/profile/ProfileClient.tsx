@@ -99,6 +99,127 @@ function NameSection({ initialName }: { initialName: string }) {
   );
 }
 
+/* ── Email ─────────────────────────────────────────────────── */
+// Two steps: new address + password, then the code we send to the new address
+function EmailSection({ email, passwordAccount }: { email: string; passwordAccount: boolean }) {
+  const router = useRouter();
+  const [step, setStep] = useState<"idle" | "form" | "code">("idle");
+  const [newEmail, setNewEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  async function call(method: "POST" | "PATCH", body: object) {
+    setBusy(true); setError(null); setSuccess(null);
+    try {
+      const res = await fetch("/api/user/email", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) { setError(json?.error ?? "Something went wrong. Please try again."); return null; }
+      return json;
+    } catch {
+      setError("Couldn't connect. Please try again.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendCode(e?: React.FormEvent) {
+    e?.preventDefault();
+    const again = step === "code";
+    if (await call("POST", { email: newEmail, password: passwordAccount ? password : undefined })) {
+      setCode(""); setStep("code");
+      if (again) setSuccess("We sent a new code.");
+    }
+  }
+
+  async function confirm(e: React.FormEvent) {
+    e.preventDefault();
+    const json = await call("PATCH", { code });
+    if (!json) return;
+    close();
+    setSuccess(`Email changed. Sign in with ${json.email} from now on.`);
+    router.refresh();
+  }
+
+  function close() {
+    setStep("idle"); setNewEmail(""); setPassword(""); setCode(""); setError(null); setSuccess(null);
+  }
+
+  const label = "block mb-1.5 text-[11px] font-semibold text-[#4A5568] uppercase tracking-[0.04em]";
+  const input = "border-[#D1DDE8] bg-[#F7F9FC]";
+  const primary = "bg-[#1A3A5C] hover:bg-[#1A3A5C]/90 h-9 px-5 text-[13px]";
+
+  return (
+    <Card className="mb-6 rounded-xl border-[#E2EAF2]">
+      <CardHeader className="pb-1">
+        <CardTitle className="font-serif text-base text-[#1A3A5C]">Email</CardTitle>
+        <CardDescription className="text-xs text-[#4A6B82]">You sign in with this address, and we send your account emails to it.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {step === "idle" && (
+          <>
+            <InlineSuccess msg={success} />
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-sm font-semibold text-[#1A3A5C] break-all">{email}</span>
+              <Button type="button" variant="outline" onClick={() => { setSuccess(null); setStep("form"); }} className="h-9 px-4 text-[13px] border-[#D1DDE8] text-[#1A3A5C]">
+                Change email
+              </Button>
+            </div>
+          </>
+        )}
+
+        {step === "form" && (
+          <form onSubmit={sendCode}>
+            <p className="text-[13px] text-[#4A6B82] mt-0 mb-3.5">Current email: <strong className="text-[#1A3A5C] break-all">{email}</strong></p>
+            <div className="mb-3.5">
+              <label htmlFor="new-email" className={label}>New email</label>
+              <Input id="new-email" type="email" required autoComplete="email" maxLength={254} value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className={input} />
+            </div>
+            {passwordAccount && (
+              <div className="mb-4">
+                <label htmlFor="email-password" className={label}>Your password</label>
+                <PasswordInput id="email-password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
+              </div>
+            )}
+            <InlineError msg={error} />
+            <div className="flex gap-2">
+              <Button type="submit" disabled={busy} className={primary}>{busy ? "Sending…" : "Send code"}</Button>
+              <Button type="button" variant="ghost" disabled={busy} onClick={close} className="h-9 px-4 text-[13px] text-[#4A6B82]">Cancel</Button>
+            </div>
+          </form>
+        )}
+
+        {step === "code" && (
+          <form onSubmit={confirm}>
+            <p className="text-[13px] text-[#4A6B82] mt-0 mb-3.5">
+              We sent a 6-digit code to <strong className="text-[#1A3A5C] break-all">{newEmail.trim()}</strong>. Enter it to finish. Until then, your email stays the same.
+            </p>
+            <div className="mb-4">
+              <label htmlFor="email-code" className={label}>Code</label>
+              <Input
+                id="email-code" inputMode="numeric" autoComplete="one-time-code" autoFocus required maxLength={6} value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                className={`${input} w-40 font-mono text-lg tracking-[0.25em]`}
+              />
+              <p className="text-xs text-[#4A6B82] mt-1.5 mb-0">Not there? Check your spam folder.</p>
+            </div>
+            <InlineError msg={error} />
+            <InlineSuccess msg={success} />
+            <div className="flex gap-2 flex-wrap">
+              <Button type="submit" disabled={busy || code.length !== 6} className={primary}>{busy ? "Checking…" : "Confirm new email"}</Button>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => sendCode()} className="h-9 px-3 text-[13px] text-[#1A3A5C]">Send a new code</Button>
+              <Button type="button" variant="ghost" disabled={busy} onClick={close} className="h-9 px-3 text-[13px] text-[#4A6B82]">Cancel</Button>
+            </div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /* ── Password form ─────────────────────────────────────────── */
 const pwSchema = z.object({
   currentPassword: z.string().min(1, "Current password is required"),
@@ -398,11 +519,13 @@ export function ProfileClient({
   email,
   image,
   twoFactorEnabled,
+  passwordAccount,
 }: {
   name: string;
   email: string;
   image: string | null;
   twoFactorEnabled: boolean;
+  passwordAccount: boolean;   // false: signs in with Google only
 }) {
   return (
     <div className="max-w-[600px]">
@@ -415,6 +538,7 @@ export function ProfileClient({
 
       <AvatarSection name={name} email={email} image={image} />
       <NameSection initialName={name} />
+      <EmailSection email={email} passwordAccount={passwordAccount} />
       <PasswordSection />
       <TwoFactorSection enabled={twoFactorEnabled} />
     </div>

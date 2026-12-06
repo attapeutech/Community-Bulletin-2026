@@ -4,6 +4,7 @@ import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { ProfileClient } from "./ProfileClient";
+import { passwordHashOf } from "@/lib/email-change";
 import { latestApplicationFor } from "@/lib/partner-applications";
 
 export default async function ProfilePage() {
@@ -13,6 +14,8 @@ export default async function ProfilePage() {
     where: eq(users.id, session.user.id as string),
     columns: { name: true, email: true, twoFactorEnabled: true, image: true, role: true },
   });
+
+  const passwordAccount = !!(await passwordHashOf(session.user.id as string));
 
   // Advertiser accounts can apply to become a store partner from here
   const application = user?.role === "user" ? await latestApplicationFor(session.user.id as string) : null;
@@ -24,6 +27,7 @@ export default async function ProfilePage() {
         email={user?.email ?? session.user.email ?? ""}
         image={user?.image ?? null}
         twoFactorEnabled={user?.twoFactorEnabled ?? false}
+        passwordAccount={passwordAccount}
       />
 
       {user?.role === "user" && (

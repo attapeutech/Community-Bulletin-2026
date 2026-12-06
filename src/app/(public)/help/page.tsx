@@ -67,6 +67,7 @@ const FAQ_CATEGORIES = [
     color: "#F59E0B",
     faqs: [
       { q: "What browsers are supported?", a: "We support all modern browsers: Chrome, Firefox, Safari, and Edge. For the best experience keep your browser up to date." },
+      { q: "How do I change my email?", a: "Sign in, open Account, and click Change email. Enter the new address and your password, then type in the 6-digit code we send to the new address. From then on, sign in with the new email." },
       { q: "How do I reset my password?", a: "Click 'Forgot password?' on the Sign In page, enter your email address, and we'll send you a reset link. The link expires after 1 hour." },
       { q: "I'm not receiving emails. What should I check?", a: "Check your spam or junk folder first. Add noreply@communitybulletin.com to your contacts. If the issue persists, contact support with your account email." },
       { q: "Who do I contact for urgent technical issues?", a: "Use the contact form below and select 'Technical Issue' as the subject. For critical outages you can also email support@communitybulletin.com directly." },

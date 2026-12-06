@@ -37,6 +37,7 @@ const PAYMENT_BADGE: Record<string, { label: string; cls: string; dot: string }>
   refund_pending: { label: "Refund pending", cls: "bg-violet-50 text-violet-800 border-violet-300", dot: "bg-violet-500 animate-pulse" },
   refunded:       { label: "Refunded",       cls: "bg-violet-50 text-violet-700 border-violet-200", dot: "bg-violet-400" },
   failed:         { label: "Payment failed", cls: "bg-red-50 text-red-800 border-red-300", dot: "bg-red-500" },
+  free:           { label: "Free · store owner", cls: "bg-sky-50 text-sky-800 border-sky-300", dot: "bg-sky-500" },
 };
 
 function PaymentBadge({ status }: { status: string }) {
@@ -112,8 +113,8 @@ type Ad = {
   qrScanCount: number;
   directionsClickCount: number;
   callClickCount: number;
-  user: { id: string; name: string; email: string; phone?: string | null };
-  location: { id: string; storeName: string; storeNumber: string | null; slug: string };
+  user: { id: string; name: string; email: string; phone?: string | null; role: string };
+  location: { id: string; storeName: string; storeNumber: string | null; slug: string; storeOwnerId: string };
 };
 
 const PAGE_SIZE = 10;
@@ -442,7 +443,7 @@ function AdminEditAdDialog({
             <div>
               <label className={labelCls}>Payment Status</label>
               <select className={`${selectCls} ${fieldErrors.paymentStatus ? "border-red-400" : ""}`} value={draft.paymentStatus} onChange={e => set("paymentStatus", e.target.value)}>
-                {["unpaid","paid","refunded","refund_pending","failed"].map(s => (
+                {["unpaid","paid","refunded","refund_pending","failed", ...(ad.paymentStatus === "free" ? ["free"] : [])].map(s => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
@@ -688,6 +689,24 @@ export default function AdminPanelClient({
       showAdToast("Ad status overridden", true);
     } catch (e: any) {
       showAdToast(e.message || "Override failed", false);
+    } finally {
+      setOverriding(null);
+    }
+  }
+
+  // A store owner's ad at their own store: live with no payment
+  async function approveFree(ad: Ad) {
+    if (!window.confirm(`Approve "${ad.title}" free for ${ad.user.name} at ${ad.location.storeName}?\n\nNo payment. It goes live now and keeps running while the store has open spots.`)) return;
+    setOverriding(ad.id);
+    try {
+      const res = await fetch(`/api/admin/ads/${ad.id}/approve-free`, { method: "POST" });
+      const json = await res.json().catch(() => null);
+      if (!json?.success) throw new Error(json?.error ?? "Couldn't approve the ad");
+      setAds(prev => prev.map(a => a.id === ad.id ? { ...a, ...json.data, reviewNote: null } : a));
+      setPayLink(p => (p?.adId === ad.id ? null : p));
+      toast.success("Approved free. The ad is live.");
+    } catch (e: any) {
+      toast.error(e.message, { duration: 10000 });
     } finally {
       setOverriding(null);
     }
@@ -1221,8 +1240,9 @@ export default function AdminPanelClient({
                           <div className="text-[11px] text-[#4A6B82] mb-0.5">
                             {ad.status === "approved" ? "Runs" : "Ran"}{" "}
                             {new Date(ad.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                            {" – "}
-                            {new Date(ad.endedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                            {ad.status === "approved" && ad.paymentStatus === "free"
+                              ? " on, while the store has open spots"
+                              : <>{" – "}{new Date(ad.endedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</>}
                           </div>
                         )}
                         <div className="flex items-center gap-3 mb-1">
@@ -1298,6 +1318,19 @@ export default function AdminPanelClient({
                                 </Button>
                               );
                             })}
+                          {ad.status === "pending" && (ad.paymentStatus === "unpaid" || ad.paymentStatus === "free")
+                            && (ad.user.role === "store_owner" || ad.user.id === ad.location.storeOwnerId) && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={overriding === ad.id}
+                              onClick={() => approveFree(ad)}
+                              className="px-2.5 py-1 h-auto rounded-md text-[11px] font-semibold border-sky-300 text-sky-800 bg-sky-50 hover:bg-sky-100"
+                              title="For the store's owner, at their own store: live with no payment"
+                            >
+                              Approve free
+                            </Button>
+                          )}
                           {ad.paymentStatus === "unpaid" && ad.status === "pending" && (
                             <Button
                               variant="outline"

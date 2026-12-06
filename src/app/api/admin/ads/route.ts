@@ -50,8 +50,8 @@ export async function GET(req: NextRequest) {
         qrScanCount: ads.qrScanCount,
         directionsClickCount: ads.directionsClickCount,
         callClickCount: ads.callClickCount,
-        user: { id: users.id, name: users.name, email: users.email, phone: users.defaultPhone },
-        location: { id: locations.id, storeName: locations.storeName, storeNumber: locations.storeNumber, slug: locations.slug },
+        user: { id: users.id, name: users.name, email: users.email, phone: users.defaultPhone, role: users.role },
+        location: { id: locations.id, storeName: locations.storeName, storeNumber: locations.storeNumber, slug: locations.slug, storeOwnerId: locations.storeOwnerId },
       })
       .from(ads)
       .innerJoin(users, eq(ads.userId, users.id))
@@ -109,8 +109,14 @@ export async function PATCH(req: NextRequest) {
 
     // Prevent approving an unpaid ad
     if (status === "approved" && row.ad.paymentStatus !== "paid") {
+      if (row.ad.paymentStatus === "free") {
+        return NextResponse.json(
+          { success: false, error: "This is a store owner's free ad. Set it to pending, then use Approve free." },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
-        { success: false, error: "Cannot approve an unpaid ad. Mark it as paid first." },
+        { success: false, error: "Cannot approve an unpaid ad. Mark it as paid first, or use Approve free for a store owner's own ad." },
         { status: 409 }
       );
     }
@@ -171,7 +177,7 @@ export async function PATCH(req: NextRequest) {
         reviewNote: noteToSend,
         adId,
         amountFormatted,
-        refundStatus: (refundResult.status === "refunded" ? "refunded" : "refund_pending") as "refunded" | "refund_pending",
+        refundStatus: refundResult.status,
       });
       if (!emailResult.success) {
         console.error("[admin/ads] Failed to send denial email to", row.user.email, emailResult.error);

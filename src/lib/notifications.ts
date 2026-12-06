@@ -109,12 +109,14 @@ export async function notifyPaymentRecorded(paymentId: string, { live = false }:
   }
 }
 
-export async function notifyAdApproved(adId: string, userId: string, adTitle: string, endedAt: Date) {
+export async function notifyAdApproved(adId: string, userId: string, adTitle: string, endedAt: Date, { free = false }: { free?: boolean } = {}) {
   await notifyUser(userId, {
     type: "ad_approved",
     adId,
     subject: `"${adTitle}" is live`,
-    body: `Approved and showing until ${endedAt.toLocaleDateString("en-US", { dateStyle: "medium" })}.`,
+    body: free
+      ? "Approved, free for you as the store's owner. It keeps running while your screen has open spots."
+      : `Approved and showing until ${endedAt.toLocaleDateString("en-US", { dateStyle: "medium" })}.`,
     link: `/dashboard/user/ads/${adId}`,
   });
 }

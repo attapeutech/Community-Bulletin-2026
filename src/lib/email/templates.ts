@@ -204,10 +204,11 @@ export async function sendPaymentReceiptEmail({
 }
 
 export async function sendAdApprovedEmail({
-  to, userName, adTitle, locationName, locationSlug, adId, startedAt, endedAt,
+  to, userName, adTitle, locationName, locationSlug, adId, startedAt, endedAt, free = false,
 }: {
   to: string; userName: string; adTitle: string; locationName: string;
   locationSlug: string; adId: string; startedAt: string; endedAt: string;
+  free?: boolean;   // a store owner's ad at their own store: no charge, no fixed end date
 }) {
   const displayUrl = `${APP_URL}/display/${locationSlug}?ad=${adId}`;  // opens on this ad
   return sendEmail({
@@ -220,7 +221,12 @@ export async function sendAdApprovedEmail({
         { label: "Ad title", value: `<strong>${adTitle}</strong>` },
         { label: "Location", value: locationName },
         { label: "Starts", value: startedAt },
-        { label: "Ends", value: endedAt },
+        ...(free
+          ? [
+              { label: "Price", value: "Free, as the store's owner" },
+              { label: "Runs", value: "As long as your screen has open spots. Paying advertisers come first." },
+            ]
+          : [{ label: "Ends", value: endedAt }]),
         { label: "Status", value: '<span style="background:#dcfce7;color:#16a34a;padding:2px 10px;border-radius:20px;font-size:12px;font-weight:600">Approved & Live</span>' },
       ])}
       <div style="display:flex;gap:12px;margin-top:8px">
@@ -264,9 +270,9 @@ export async function sendAdDeniedEmail({
   to, userName, adTitle, reviewNote, adId, amountFormatted, refundStatus,
 }: {
   to: string; userName: string; adTitle: string; reviewNote: string; adId: string;
-  amountFormatted: string; refundStatus: "refunded" | "refund_pending";
+  amountFormatted: string; refundStatus: "refunded" | "refund_pending" | "no_payment";
 }) {
-  const refundNote = refundStatus === "refunded"
+  const refundNote = refundStatus === "no_payment" ? "" : refundStatus === "refunded"
     ? `A full refund of <strong>${amountFormatted}</strong> has been initiated to your original payment method and should appear within 5–10 business days.`
     : `A full refund of <strong>${amountFormatted}</strong> is being processed. Our team will ensure it reaches you shortly.`;
 
@@ -279,7 +285,7 @@ export async function sendAdDeniedEmail({
       <div style="background:#fef2f2;border-left:4px solid #ef4444;padding:14px 18px;margin:0 0 20px;border-radius:0 8px 8px 0">
         <p style="margin:0;font-size:13px;color:#b91c1c"><strong>Reviewer note:</strong> ${reviewNote}</p>
       </div>
-      <p style="color:#4A6B82;font-size:13px">${refundNote}</p>
+      ${refundNote && `<p style="color:#4A6B82;font-size:13px">${refundNote}</p>`}
       <p style="color:#4A6B82;font-size:13px">You are welcome to submit a revised ad at any time.</p>
       ${primaryButton(`${APP_URL}/ads/new`, "Submit a New Ad")}
     `),

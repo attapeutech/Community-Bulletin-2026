@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db/client";
 import { screenDevices, locations } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getSession } from "@/lib/auth/session";
 
 const patchSchema = z.object({
@@ -33,7 +33,9 @@ export async function PATCH(
     const [updated] = await db
       .update(screenDevices)
       .set({
-        ...(data.locationId !== undefined ? { locationId: data.locationId, assignedAt: data.locationId ? new Date() : null } : {}),
+        ...(data.locationId !== undefined ? { locationId: data.locationId, assignedAt: data.locationId ? new Date() : null, 
+          // Unassigned by hand: it won't assign itself again. (Only naming an unassigned screen doesn't stop that.)
+          assignedBy: data.locationId ? "admin" : sql`case when ${screenDevices.locationId} is not null then 'admin' else ${screenDevices.assignedBy} end` } : {}),
         ...(data.label !== undefined ? { label: data.label?.trim() || null } : {}),
       })
       .where(eq(screenDevices.id, id))

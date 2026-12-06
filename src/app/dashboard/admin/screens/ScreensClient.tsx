@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isPhone, screenNameFor } from "@/lib/screen-names";
 
 export type ScreenRow = {
   id: string;
@@ -16,12 +17,15 @@ export type ScreenRow = {
   locationId: string | null;
   locationName: string | null;
   locationAddress: string | null;
+  assignedBy: string | null;
+  showingSince: string | null;
+  signedIn: boolean;
   checkins: number;
   firstSeenAt: string;
   lastSeenAt: string;
 };
 
-type LocationOption = { id: string; storeName: string; storeNumber: string | null; slug: string };
+type LocationOption = { id: string; storeName: string; displayName: string | null; storeNumber: string | null; slug: string };
 
 /** "Windows · Chrome", "Linux · Chrome", "iPhone · Safari" */
 function deviceSummary(ua: string | null) {
@@ -59,17 +63,32 @@ function ScreenCard({ screen, locations, nowIso }: { screen: ScreenRow; location
   const dirty = locationId !== (screen.locationId ?? "") || label !== (screen.label ?? "");
   const online = Date.parse(nowIso) - Date.parse(screen.lastSeenAt) < 3 * 60_000;
 
-  async function save() {
+  // Not assigned, but showing one store's page: offer that store in one click
+  const showing = screen.locationId ? null : locations.find((l) => screen.currentPath === `/display/${l.slug}` || screen.currentPath === `/display/${l.id}`);
+  const person = screen.signedIn ? "Someone is signed in on this browser, so it's probably a computer, not the store's TV."
+    : isPhone(screen.userAgent) ? "This is a phone, not the store's TV." : null;
+
+  // Choosing a store fills in the name, unless one was typed
+  function pickStore(id: string) {
+    const before = locations.find((l) => l.id === locationId);
+    const next = locations.find((l) => l.id === id);
+    if (!label.trim() || (before && label === screenNameFor(before))) setLabel(next ? screenNameFor(next) : "");
+    setLocationId(id);
+  }
+
+  async function save(to = { locationId, label }) {
     setSaving(true);
     try {
       const res = await fetch(`/api/admin/screens/${encodeURIComponent(screen.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ locationId: locationId || null, label: label || null }),
+        body: JSON.stringify({ locationId: to.locationId || null, label: to.label || null }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
-      const store = locations.find((l) => l.id === locationId);
+      const store = locations.find((l) => l.id === to.locationId);
+      setLocationId(to.locationId);
+      setLabel(to.label);
       toast.success(store ? `Assigned to ${store.storeName}. The screen switches within a minute.` : "Saved");
       router.refresh();
     } catch (e: any) {
@@ -91,6 +110,7 @@ function ScreenCard({ screen, locations, nowIso }: { screen: ScreenRow; location
                 {screen.locationName}
               </span>
             )}
+            {screen.locationId && screen.assignedBy === "auto" && <span className="text-[11px] text-[#4A6B82]">added automatically</span>}
           </div>
           <div className="text-xs text-[#4A6B82] mt-1">
             {screen.label ? `${deviceSummary(screen.userAgent)} · ` : ""}Showing{" "}
@@ -122,13 +142,24 @@ function ScreenCard({ screen, locations, nowIso }: { screen: ScreenRow; location
         </div>
         <div className="text-right text-xs text-[#4A6B82]">
           <div><strong className="text-[#1A3A5C]">{online ? "Online" : `Last seen ${ago(screen.lastSeenAt, nowIso)}`}</strong></div>
-          <div>On for {duration(screen.firstSeenAt, screen.lastSeenAt)} · {screen.checkins.toLocaleString()} check-ins</div>
+          {screen.showingSince && <div>On this page for {duration(screen.showingSince, screen.lastSeenAt)} without a break</div>}
+          <div>First seen {new Date(screen.firstSeenAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" })} · {screen.checkins.toLocaleString()} check-ins</div>
         </div>
       </div>
+      {person && !screen.locationId && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 mt-0 mb-3">{person}</p>}
+      {showing && !person && (
+        <div className="flex items-center gap-2 flex-wrap mb-3">
+          <Button onClick={() => save({ locationId: showing.id, label: label.trim() || screenNameFor(showing) })} disabled={saving} className="h-9 text-[13px] bg-green-700 hover:bg-green-800 text-white">
+            This is the {screenNameFor(showing)}
+          </Button>
+          <span className="text-xs text-[#4A6B82]">Assigns and names it in one click</span>
+        </div>
+      )}
       <div className="flex items-center gap-2 flex-wrap">
         <select
+          aria-label="Store"
           value={locationId}
-          onChange={(e) => setLocationId(e.target.value)}
+          onChange={(e) => pickStore(e.target.value)}
           className="h-9 rounded-md border border-[#D1DDE8] bg-[#F7F9FC] px-2.5 text-sm text-[#1A3A5C] min-w-[200px]"
         >
           <option value="">Not assigned</option>
@@ -139,11 +170,12 @@ function ScreenCard({ screen, locations, nowIso }: { screen: ScreenRow; location
         <Input
           value={label}
           onChange={(e) => setLabel(e.target.value)}
-          placeholder="Label (e.g. Fast Eddies TV)"
+          aria-label="Screen name"
+          placeholder="Name (e.g. Fast Eddies TV)"
           maxLength={80}
           className="h-9 text-sm bg-[#F7F9FC] border-[#D1DDE8] w-56"
         />
-        <Button onClick={save} disabled={!dirty || saving} className="h-9 text-[13px] bg-[#1A3A5C] hover:bg-[#15304d] text-white">
+        <Button onClick={() => save()} disabled={!dirty || saving} className="h-9 text-[13px] bg-[#1A3A5C] hover:bg-[#15304d] text-white">
           {saving ? "Saving…" : "Save"}
         </Button>
       </div>
@@ -159,9 +191,26 @@ export default function ScreensClient({ screens, locations, nowIso }: { screens:
       </div>
     );
   }
+  // Store TVs first; everything else is mostly people looking at a screen page
+  const groups = [
+    { title: "Store TVs", note: null, rows: screens.filter((s) => s.locationId) },
+    {
+      title: "Other browsers",
+      note: "Not assigned to a store. Most are people looking at a screen on their computer or phone, so you can ignore them.",
+      rows: screens.filter((s) => !s.locationId),
+    },
+  ].filter((g) => g.rows.length);
   return (
-    <div className="flex flex-col gap-3">
-      {screens.map((s) => <ScreenCard key={s.id} screen={s} locations={locations} nowIso={nowIso} />)}
+    <div className="flex flex-col gap-8">
+      {groups.map((g) => (
+        <section key={g.title}>
+          <h2 className="font-serif text-lg font-bold text-[#1A3A5C] m-0">{g.title} <span className="font-sans text-sm font-normal text-[#4A6B82]">({g.rows.length})</span></h2>
+          {g.note && <p className="text-xs text-[#4A6B82] mt-1 mb-0">{g.note}</p>}
+          <div className="flex flex-col gap-3 mt-3">
+            {g.rows.map((s) => <ScreenCard key={`${s.id}:${s.locationId}:${s.label}`} screen={s} locations={locations} nowIso={nowIso} />)}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

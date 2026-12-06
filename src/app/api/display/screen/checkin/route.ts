@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db/client";
 import { screenDevices, locations } from "@/lib/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { getSessionCookie } from "better-auth/cookies";
 import { clientIp, isBot } from "@/lib/click-tracking";
+import { autoAssign, recordCheckin } from "@/lib/screens";
 
 const bodySchema = z.object({
   deviceId: z.string().min(8).max(64).regex(/^[A-Za-z0-9-]+$/),
@@ -20,13 +22,9 @@ export async function POST(req: NextRequest) {
     const ip = clientIp(req);
     const userAgent = (req.headers.get("user-agent") ?? "").slice(0, 300);
 
-    await db
-      .insert(screenDevices)
-      .values({ id: deviceId, ip, userAgent, currentPath: path, firstSeenAt: now, lastSeenAt: now })
-      .onConflictDoUpdate({
-        target: screenDevices.id,
-        set: { ip, userAgent, currentPath: path, lastSeenAt: now, checkins: sql`${screenDevices.checkins} + 1` },
-      });
+    const device = await recordCheckin({ deviceId, path, ip, userAgent, signedIn: !!getSessionCookie(req), now });
+    // A store's TV registers itself; a problem here mustn't stop the check-in
+    await autoAssign(device, now).catch((err) => console.error("[screens] auto-assign failed", err));
 
     const [row] = await db
       .select({ slug: locations.slug, isActive: locations.isActive })

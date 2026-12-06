@@ -6,6 +6,8 @@ import { requireAuth } from "@/lib/auth/session";
 import { eq, and, gt, inArray } from "drizzle-orm";
 import { AD_DURATION_DAYS } from "@/types";
 import { addDays } from "date-fns";
+import { freeAdSpots } from "@/lib/free-ads";
+import { notifyFreeAdToReview } from "@/lib/notifications";
 import { pushDashboardUpdate } from "@/lib/socket/notify";
 import { AD_TEMPLATES, posterFields, saleTemplateSchema, saleTitle } from "@/lib/ad-templates";
 
@@ -35,7 +37,7 @@ const createAdSchema = z.object({
   templateData: z.unknown().optional(),
 });
 
-// POST /api/ads — create a new ad (status=pending, paymentStatus=unpaid)
+// POST /api/ads — create a new ad (status=pending, paymentStatus=unpaid; "free" for a store owner at their own store)
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth();
@@ -78,7 +80,7 @@ export async function POST(req: NextRequest) {
 
     // Verify every store exists and is active
     const found = await db
-      .select({ id: locations.id, slug: locations.slug })
+      .select({ id: locations.id, slug: locations.slug, storeName: locations.storeName })
       .from(locations)
       .where(and(inArray(locations.id, storeIds), eq(locations.isActive, true)));
     if (found.length !== storeIds.length) {
@@ -88,6 +90,8 @@ export async function POST(req: NextRequest) {
       );
     }
     const slugOf = new Map(found.map((l) => [l.id, l.slug]));
+    // A store owner's ad at their own store skips payment, while they have free ads left there
+    const freeSpots = data.isTest ? new Map<string, number>() : await freeAdSpots(userId);
 
     const now = new Date();
     const [order] = storeIds.length > 1
@@ -107,7 +111,7 @@ export async function POST(req: NextRequest) {
         // Test ads are approved straight away but stay unpaid, so every "paid ads" query (store screens,
         // Live Ads, the public ad page, earnings) ignores them; only display previews include them
         status: (data.isTest ? "approved" : "pending") as "approved" | "pending",
-        paymentStatus: "unpaid" as const,
+        paymentStatus: ((freeSpots.get(storeId) ?? 0) > 0 ? "free" : "unpaid") as "free" | "unpaid",
         isTest: data.isTest ?? false,
         demoId: demo?.id ?? null,
         template: data.template ?? null,
@@ -145,8 +149,15 @@ export async function POST(req: NextRequest) {
       for (const a of created) pushDashboardUpdate({ adId: a.id, status: "pending", locationSlug: slugOf.get(a.locationId)! }).catch(console.error);
     }
 
+    // Free ads go straight to review (paid ones are announced when the payment comes in)
+    const free = created.filter((a) => a.paymentStatus === "free");
+    for (const a of free) await notifyFreeAdToReview(a.id, a.title, found.find((l) => l.id === a.locationId)!.storeName);
+
+    // payAdId: where to pay for what isn't free (null = nothing to pay)
+    const payAdId = created.find((a) => a.paymentStatus === "unpaid")?.id ?? null;
+
     // data: the first store's ad (as before), plus the order when several stores were picked
-    return NextResponse.json({ success: true, data: { ...ad, orderId: order?.id ?? null, adIds: created.map((a) => a.id) } }, { status: 201 });
+    return NextResponse.json({ success: true, data: { ...ad, orderId: order?.id ?? null, adIds: created.map((a) => a.id), payAdId } }, { status: 201 });
   } catch (error: any) {
     if (error.name === "ZodError") {
       return NextResponse.json(

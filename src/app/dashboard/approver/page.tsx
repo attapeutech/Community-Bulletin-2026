@@ -2,6 +2,7 @@ import { requireApproverOrAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { ads, adSwaps, locations, users, cities, states, postalCodes } from "@/lib/db/schema";
 import { eq, and, desc, gt } from "drizzle-orm";
+import { clearedAd } from "@/lib/ad-filters";
 import ApproverQueueClient from "./ApproverQueueClient";
 
 export default async function ApproverDashboard() {
@@ -50,7 +51,7 @@ export default async function ApproverDashboard() {
     .where(
       and(
         eq(ads.status, "pending"),
-        eq(ads.paymentStatus, "paid")
+        clearedAd
       )
     )
     .orderBy(desc(ads.createdAt));

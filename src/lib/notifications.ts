@@ -56,6 +56,21 @@ export async function notifyRoles(roles: ("approver" | "admin")[], input: Notify
 
 // ─── Events ──────────────────────────────────────────────────────────────────
 
+/** A store owner posted a free ad at their own store: no payment, so tell the reviewers now. */
+export async function notifyFreeAdToReview(adId: string, adTitle: string, storeName: string) {
+  try {
+    await notifyRoles(["approver", "admin"], {
+      type: "ad_pending_review",
+      adId,
+      subject: `New ad to review: "${adTitle}"`,
+      body: `Free ad from the owner of ${storeName}, waiting for approval.`,
+      link: "/dashboard/approver",
+    });
+  } catch (err) {
+    console.error("[notifications] notifyFreeAdToReview failed", err);
+  }
+}
+
 /** A payment was recorded: tell the advertiser, the reviewers, and the store owner.
  *  `live`: a sales proposal ad, which goes live without review (so no "waiting for review"). */
 export async function notifyPaymentRecorded(paymentId: string, { live = false }: { live?: boolean } = {}) {

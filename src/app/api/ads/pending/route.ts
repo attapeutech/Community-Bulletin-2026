@@ -3,6 +3,7 @@ import { db } from "@/lib/db/client";
 import { ads, locations, users, payments, cities, states, postalCodes } from "@/lib/db/schema";
 import { requireApproverOrAdmin } from "@/lib/auth/session";
 import { eq, and, desc } from "drizzle-orm";
+import { clearedAd } from "@/lib/ad-filters";
 
 // GET /api/ads/pending — paid ads awaiting review (approver/admin only)
 export async function GET() {
@@ -45,7 +46,7 @@ export async function GET() {
       .where(
         and(
           eq(ads.status, "pending"),
-          eq(ads.paymentStatus, "paid")
+          clearedAd
         )
       )
       .orderBy(desc(ads.createdAt));

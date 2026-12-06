@@ -43,7 +43,8 @@ function Badge({ bg, color, label }: { bg: string; color: string; label: string 
   );
 }
 
-export default async function UserDashboard() {
+export default async function UserDashboard({ searchParams }: { searchParams: Promise<{ sent?: string }> }) {
+  const { sent } = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login");
   const user = session.user as any;
@@ -117,6 +118,11 @@ export default async function UserDashboard() {
   return (
     <div>
       <UserDashboardRefresher adIds={userAds.map(a => a.id)} />
+      {sent === "free" && (
+        <div role="status" style={{ background: "#F0FDF4", border: "1px solid #86EFAC", borderRadius: 12, padding: "12px 16px", marginBottom: 18, fontSize: 14, color: "#166534" }}>
+          <strong>Your ad was sent for review.</strong>{" "}It&apos;s free at your own store, so there&apos;s nothing to pay. We&apos;ll email you when it&apos;s live.
+        </div>
+      )}
       {application?.status === "pending" && (
         <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12, padding: "12px 16px", marginBottom: 18, fontSize: 14, color: "#92400E" }}>
           <strong>Your store partner application for {application.businessName} is under review.</strong>{" "}

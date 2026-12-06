@@ -18,7 +18,7 @@ const FAQ_CATEGORIES = [
     faqs: [
       { q: "How do I create an account?", a: <>Click <Link href="/register" className="text-[#4A90C4] font-medium hover:underline">Get started free</Link> on the home page, fill in your name, email and password, then verify your email. You'll be ready to post ads within minutes. Own a store? Tick &ldquo;I own or manage a store&rdquo; to also apply as a store partner.</> },
       { q: "How do I post my first ad?", a: <>After logging in, go to <Link href="https://communitybulletin.com/dashboard/user" className="text-[#4A90C4] font-medium hover:underline">My Ads</Link> in your dashboard and click 'Post a New Ad'. Upload your image, choose a store location, select your run dates, and complete the payment at that store's 4-week price. Your ad will be reviewed within 24 hours.</> },
-      { q: "What image formats are accepted?", a: "We accept JPEG, PNG, WebP, and GIF files up to 10 MB. For best display quality we recommend a 1920×1080 (16:9) or 1080×1920 (9:16) image at 72–150 DPI." },
+      { q: "What image formats are accepted?", a: "We accept JPEG, PNG and WebP files up to 10 MB. For your own flyer or design, 1920 × 1080 px (landscape, 16:9) fits the store screens best. Other shapes still show in full, with a blurred background filling the sides. For the photo in our Sale template, use a portrait photo, about 1080 × 1350 px (4:5)." },
       { q: "How long does a campaign run?", a: "Each campaign runs for 4 weeks (28 days) from the approved start date. You can renew it or post more campaigns to extend your reach." },
     ],
   },

@@ -191,6 +191,33 @@ const IMAGE_ACCEPT = { "image/jpeg": [], "image/png": [], "image/webp": [] };
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 /**
+ * Best image size for the store screens. A finished design is shown whole on a landscape TV; the Sale
+ * template crops its photo to a tall area on the right (46% of the width, see SaleTemplate).
+ * show: "both" before a design is chosen (step 1)
+ */
+function ImageSizeGuide({ show }: { show: "both" | "own" | "template" }) {
+  const line = (shape: { w: number; h: number }, title: string, size: string, note: string) => (
+    <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+      <div style={{ width: 36, flexShrink: 0, display: "grid", placeItems: "center" }} aria-hidden="true">
+        <div style={{ width: shape.w, height: shape.h, border: "2px solid #4A90C4", borderRadius: 3, background: "#fff" }} />
+      </div>
+      <div style={{ fontSize: 12, color: "#4A6B82", lineHeight: 1.45 }}>
+        <div style={{ fontSize: 13, color: "#1A3A5C" }}>{title}: <strong style={{ whiteSpace: "nowrap" }}>{size}</strong></div>
+        {note}
+      </div>
+    </div>
+  );
+  return (
+    <div style={{ background: "#F0F7FF", border: "1px solid #C9DFF2", borderRadius: 10, padding: "12px 14px", marginTop: 12, display: "grid", gap: 10 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: "#1A3A5C" }}>📐 Best image size</div>
+      {show !== "template" && line({ w: 36, h: 20 }, "Your own flyer or design", "1920 × 1080 px", "Landscape (16:9), like a TV. Other shapes still show in full, with a blurred background filling the sides.")}
+      {show !== "own" && line({ w: 22, h: 27 }, "Photo for our Sale template", "1080 × 1350 px", "Portrait (4:5). Keep the subject in the middle; the edges may be trimmed.")}
+      <div style={{ fontSize: 11, color: "#4A6B82" }}>JPEG, PNG or WebP, up to 10 MB</div>
+    </div>
+  );
+}
+
+/**
  * Wraps the screen preview so it doubles as the image upload: click to browse or drop an image on it.
  * Each preview has its own dropzone (the desktop panel and the phone preview are both mounted).
  */
@@ -599,6 +626,8 @@ export default function NewAdPage() {
       </div>
     );
     const templateStarted = !!(previewSale.offerBig || previewSale.headline || previewSale.businessName || uploadedImageUrl || imagePreview);
+    // Step 1: nothing to show yet, so say what size to bring
+    if (step === 1 && !templateStarted) return placeholder("Your ad will show here. Best fit: 1920 × 1080 px (landscape, 16:9)");
     if (isTemplate && !templateStarted) return placeholder("");
     if (isTemplate) {
       return (
@@ -856,6 +885,9 @@ export default function NewAdPage() {
                 </div>
               )}
 
+              {/* Phones have no preview panel on this step */}
+              <div className="lg:hidden"><ImageSizeGuide show="both" /></div>
+
               <div style={{ marginTop: 24, display: "flex", justifyContent: "flex-end" }}>
                 <Btn onClick={() => { if (!selectedLocation) { setError(multiStore ? "Please select at least one store." : "Please select a location."); return; } setError(""); setStep(2); }} disabled={!selectedLocation}>
                   Next: Ad Details →
@@ -921,6 +953,7 @@ export default function NewAdPage() {
                       <button type="button" onClick={() => setReplay(r => r + 1)} style={{ fontSize: 12, fontWeight: 600, color: "#4A90C4", background: "none", border: "none", cursor: "pointer" }}>↻ Replay</button>
                     </div>
                     {droppablePreview(screenPreview())}
+                    <ImageSizeGuide show="template" />
                   </div>
                   <p style={{ fontSize: 11, color: "#5B7D96", marginTop: 6 }}>
                     Add your photo by clicking the screen preview or dropping it there. Below, the address appears on the ad. Shoppers who scan the QR code can open the website (the deal) and get directions to the address.
@@ -949,6 +982,7 @@ export default function NewAdPage() {
               <div className="lg:hidden" style={{ marginBottom: 20 }}>
                 <Label>Live preview · image *</Label>
                 <div style={{ marginTop: 6 }}>{droppablePreview(screenPreview())}</div>
+                <ImageSizeGuide show="own" />
               </div>
               </>)}
 
@@ -972,7 +1006,7 @@ export default function NewAdPage() {
                   <div style={{ marginBottom: 14, background: "#F7F9FC", borderRadius: 10, padding: "12px 14px", border: "1px solid #D8E4EE" }}>
                     <Label>📍 Store address for directions (optional)</Label>
                     <p style={{ fontSize: 12, color: "#4A6B82", margin: "4px 0 8px" }}>
-                      Add it and scanning the QR code offers <strong>Get directions</strong> too, opening the shopper&apos;s maps app. It isn&apos;t printed on the screen.
+                      Add it and scanning the QR code offers <strong>Get directions</strong>{" "}too, opening the shopper&apos;s maps app. It isn&apos;t printed on the screen.
                     </p>
                     <Input
                       placeholder="123 Main St, Everett, WA"
@@ -1169,6 +1203,7 @@ export default function NewAdPage() {
                   : <>Showing at <strong style={{ color: ACCENT }}>{selectedLocation.storeName}</strong> · {formatPrice(selectedLocation.pricePerRunCents)} + tax / 4 weeks</>
                 : "Choose a store to see where your ad will run."}
             </div>
+            {step < 3 && <ImageSizeGuide show={step === 1 ? "both" : design} />}
           </div>
         </aside>
         </div>

@@ -3,6 +3,7 @@ import { db } from "@/lib/db/client";
 import { ads, adSwaps, locations, users, payments, cities, states, postalCodes, savedAds } from "@/lib/db/schema";
 import { and, count, eq } from "drizzle-orm";
 import { canSwap } from "@/lib/ad-swaps";
+import { freeAdSpots } from "@/lib/free-ads";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import AdImagePreview from "./AdImagePreview";
@@ -123,6 +124,8 @@ export default async function AdDetailPage({
     .where(and(eq(adSwaps.adId, id), eq(adSwaps.status, "pending"))).limit(1);
 
   const isOwner = row.user.id === userId;
+  const renewFree = (ad.status === "expired" || ad.status === "cancelled")
+    && ((await freeAdSpots(ad.userId)).get(ad.locationId) ?? 0) > 0;
   const needsPayment = ad.paymentStatus === "unpaid" && !ad.isTest;
 
   return (
@@ -209,6 +212,7 @@ export default async function AdDetailPage({
           isOwner={isOwner}
           isAdmin={role === "admin"}
           renewPriceCents={location.pricePerRunCents}
+          renewFree={renewFree}
         />}
       </div>
 

@@ -121,7 +121,7 @@ export default function ApproverQueueClient({ initialAds }: { initialAds: Ad[] }
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
-      showToast(selected.swap ? `Swap denied. "${selected.swap.title}" keeps running.` : `"${selected.title}" denied. Refund initiated.`, true);
+      showToast(selected.swap ? `Swap denied. "${selected.swap.title}" keeps running.` : selected.paymentStatus === "free" ? `"${selected.title}" denied.` : `"${selected.title}" denied. Refund initiated.`, true);
       setQueue((prev) => prev.filter((a) => a.id !== selected.id));
       setSelected(null);
       setMode(null);
@@ -156,7 +156,7 @@ export default function ApproverQueueClient({ initialAds }: { initialAds: Ad[] }
         </div>
       </div>
       <p className="text-[#4A6B82] text-sm mb-4">
-        Ads are shown only after payment is confirmed. Review image, title, and content before approving.
+        Ads appear here once they&apos;re paid, or right away for a store owner&apos;s free ad. Review image, title, and content before approving.
       </p>
 
       {/* How ad swaps work, closed by default */}
@@ -284,6 +284,7 @@ export default function ApproverQueueClient({ initialAds }: { initialAds: Ad[] }
                 <div><span className="text-[#5B7D96]">Location: </span>{selected.location.storeName}</div>
                 <div><span className="text-[#5B7D96]">Address: </span>{selected.location.addressLine1}{selected.location.addressLine2 ? `, ${selected.location.addressLine2}` : ""}, {selected.location.cityName}, {selected.location.stateCode} {selected.location.postalCode}</div>
                 <div><span className="text-[#5B7D96]">Submitted by: </span>{selected.user.name} ({selected.user.email})</div>
+                {selected.paymentStatus === "free" && <div><span className="text-[#5B7D96]">Payment: </span><b className="text-sky-800">Free · store owner</b> (their own store)</div>}
                 <div>
                   <span className="text-[#5B7D96]">Submitted: </span>
                   {new Date(selected.createdAt).toLocaleDateString("en-US", { dateStyle: "long" })}
@@ -325,6 +326,8 @@ export default function ApproverQueueClient({ initialAds }: { initialAds: Ad[] }
                   <p className="text-[13px] text-green-800 mb-3">
                     {selected.swap
                       ? `This version replaces "${selected.swap.title}" on the screen right away. It still ends ${fmtLong(selected.swap.endedAt)}; no payment. The advertiser will be notified.`
+                      : selected.paymentStatus === "free"
+                      ? "This ad will go live immediately and keep running while the store has open spots. The store owner will be notified."
                       : "This ad will go live immediately for 4 weeks (28 days). The advertiser will be notified."}
                   </p>
                   <div className="flex gap-2">
@@ -383,7 +386,7 @@ export default function ApproverQueueClient({ initialAds }: { initialAds: Ad[] }
                       onClick={handleDeny}
                       disabled={loading || reviewNote.trim().length < 10}
                     >
-                      {loading ? "Denying…" : selected.swap ? "Confirm Deny (current ad keeps running)" : "Confirm Deny & Refund"}
+                      {loading ? "Denying…" : selected.swap ? "Confirm Deny (current ad keeps running)" : selected.paymentStatus === "free" ? "Confirm Deny" : "Confirm Deny & Refund"}
                     </Button>
                     <Button
                       variant="outline"

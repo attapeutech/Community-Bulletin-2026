@@ -730,10 +730,10 @@ export default function AdminPanelClient({
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
       setAds(prev => prev.map(a => a.id === adId
-        ? { ...a, status: "pending", paymentStatus: "unpaid", reviewNote: null }
+        ? { ...a, status: "pending", paymentStatus: json.data.paymentStatus, reviewNote: null }
         : a
       ));
-      showAdToast("Ad renewed — owner must complete payment to go live", true);
+      showAdToast(json.data.paymentStatus === "free" ? "Ad renewed, free for the store owner. Approve it to go live." : "Ad renewed — owner must complete payment to go live", true);
     } catch (e: any) {
       showAdToast(e.message || "Failed to renew ad", false);
     }

@@ -111,7 +111,7 @@ export async function PATCH(req: NextRequest) {
     if (status === "approved" && row.ad.paymentStatus !== "paid") {
       if (row.ad.paymentStatus === "free") {
         return NextResponse.json(
-          { success: false, error: "This is a store owner's free ad. Set it to pending, then use Approve free." },
+          { success: false, error: "This is a store owner's free ad. Use Approve free (it shows when the ad is pending)." },
           { status: 409 }
         );
       }

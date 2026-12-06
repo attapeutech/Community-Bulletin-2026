@@ -10,6 +10,7 @@ import { pushDisplayRefresh, pushDashboardUpdate } from "@/lib/socket/notify";
 import { setEarningsAvailableAt } from "@/lib/earnings";
 import { notifyAdApproved } from "@/lib/notifications";
 import { formatLocationLabel } from "@/lib/location-label";
+import { approveFreeAd } from "@/lib/free-ads";
 
 // PATCH /api/ads/[id]/approve
 export async function PATCH(
@@ -51,6 +52,14 @@ export async function PATCH(
         { success: false, error: "Ad not found" },
         { status: 404 }
       );
+    }
+
+    // A store owner's free ad: checks they still own the store and the limit, then tells them
+    if (row.ad.status === "pending" && row.ad.paymentStatus === "free") {
+      const result = await approveFreeAd(id, reviewerId);
+      return result.ok
+        ? NextResponse.json({ success: true, data: result.ad })
+        : NextResponse.json({ success: false, error: result.error }, { status: result.code });
     }
 
     if (row.ad.status !== "pending" || row.ad.paymentStatus !== "paid") {

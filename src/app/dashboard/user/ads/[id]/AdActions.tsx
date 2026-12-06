@@ -9,12 +9,14 @@ export default function AdActions({
   isOwner,
   isAdmin,
   renewPriceCents,
+  renewFree,
 }: {
   adId: string;
   status: string;
   isOwner: boolean;
   isAdmin: boolean;
   renewPriceCents: number;
+  renewFree: boolean;   // a store owner's ad at their own store
 }) {
   const router = useRouter();
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -34,7 +36,7 @@ export default function AdActions({
       const res = await fetch(`/api/ads/${adId}/${endpoint}`, { method: "PATCH" });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
-      if (endpoint === "renew") {
+      if (endpoint === "renew" && json.data?.paymentStatus !== "free") {
         router.push(`/ads/${adId}/payment`);
       } else {
         router.refresh();
@@ -103,7 +105,7 @@ export default function AdActions({
       {canRenew && (
         confirmRenew ? (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 8, padding: "8px 12px" }}>
-            <span style={{ fontSize: 13, color: "#166534", fontWeight: 600 }}>Renew for another 7 days? (${(renewPriceCents / 100).toFixed(2)} payment required)</span>
+            <span style={{ fontSize: 13, color: "#166534", fontWeight: 600 }}>{renewFree ? "Send it for review again? It's free at your own store." : `Renew for another 4 weeks? ($${(renewPriceCents / 100).toFixed(2)} + tax)`}</span>
             <button
               onClick={() => callAction("renew")}
               disabled={loading}

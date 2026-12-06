@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import { Home } from "lucide-react";
-import { LOCAL_AD_RADIUS_MILES } from "@/types";
+import { LOCAL_AD_RADIUS_MILES, MAX_FREE_ADS_PER_STORE } from "@/types";
 import { PosterSlide } from "@/components/display/PosterSlide";
 import { SaleTemplate } from "@/components/display/templates/SaleTemplate";
 import { EMPTY_SALE, POSTER_TITLE, SALE_LIMITS, hasQr, qrCaption, qrLabel, qrOffer, readSaleData, saleTemplateSchema, saleTitle, type SaleTemplateData } from "@/lib/ad-templates";
@@ -302,9 +302,17 @@ export default function NewAdPage() {
   const selectedLocation = picked[0] ?? null;
   const setSelectedLocation = (loc: Location | null) => setPicked(loc ? [loc] : []);
   const multiStore = !demo && !swapping && !editingAdId;
-  const totalCents = picked.reduce((sum, l) => sum + l.pricePerRunCents, 0);
+  // A store owner's own stores: free ads left at each (store id → count), so those skip payment
+  const [freeSpots, setFreeSpots] = useState<Record<string, number>>({});
+  useEffect(() => {
+    fetch("/api/ads/free-stores").then(r => r.json()).then(j => { if (j.success) setFreeSpots(j.data); }).catch(() => {});
+  }, []);
+  const isFreeStore = (l: Location) => multiStore && (freeSpots[l.id] ?? 0) > 0;
+  const payable = picked.filter((l) => !isFreeStore(l));
+  const allFree = picked.length > 0 && payable.length === 0;
+  const totalCents = payable.reduce((sum, l) => sum + l.pricePerRunCents, 0);
   // Sales tax by each store's rate (ads are taxed where they're shown), as checkout will add it
-  const taxTotalCents = picked.reduce((sum, l) => sum + taxCentsFor(l.pricePerRunCents, l.taxRateBps), 0);
+  const taxTotalCents = payable.reduce((sum, l) => sum + taxCentsFor(l.pricePerRunCents, l.taxRateBps), 0);
   const togglePick = (loc: Location) =>
     setPicked((prev) => (prev.some((l) => l.id === loc.id) ? prev.filter((l) => l.id !== loc.id) : [...prev, loc]));
   // Where the advertiser came from (?from=home | stores | store, or a screen QR code), for the breadcrumb
@@ -568,7 +576,8 @@ export default function NewAdPage() {
       // a test ad skips payment: open the store's preview screen on it
       router.push(swapping ? "/dashboard/user" : demo ? `/dashboard/sales/${demo.leadId}#demos` : asTest
         ? `/display/${selectedLocation.slug}?preview=brand&ad=${json.data.id}`
-        : `/ads/${json.data.id}/payment`);
+        // A store owner's free ad has nothing to pay: back to My Ads, where it's waiting for review
+        : json.data.payAdId ? `/ads/${json.data.payAdId}/payment` : "/dashboard/user?sent=free");
     } catch (e: any) {
       setError(e.message || "Failed to submit ad");
       setLoading(false);
@@ -698,7 +707,7 @@ export default function NewAdPage() {
             ? `${selectedLocation?.storeName ?? ""} · Shown only on this demo's private link, never on the store TV. No payment.`
             : swapping
             ? `${selectedLocation?.storeName ?? ""} · Replace your running ad with a new one for the same business, e.g. the next car for sale. No payment; your current ad keeps running until the new one is approved.`
-            : <>{selectedLocation ? `${formatPrice(selectedLocation.pricePerRunCents)} + tax / 4 weeks` : "Priced per store · 4 weeks"} · Displayed on in-store screens at your chosen location.</>}
+            : <>{allFree ? "Free at your own store" : selectedLocation ? `${formatPrice((payable[0] ?? selectedLocation).pricePerRunCents)} + tax / 4 weeks` : "Priced per store · 4 weeks"} · Displayed on in-store screens at your chosen location.</>}
           {/* Where the store is (one store picked): tap to open the map */}
           {selectedLocation && picked.length === 1 && (() => {
             const place = [selectedLocation.addressLine1?.trim(), selectedLocation.city?.name, [selectedLocation.state?.code, selectedLocation.postalCode?.code].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -771,7 +780,7 @@ export default function NewAdPage() {
                       <div style={{ position: "sticky", top: 0, zIndex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", padding: "8px 12px", background: "#F4F7FB", borderBottom: "1px solid #D8E4EE" }}>
                         <span style={{ fontSize: 12, color: "#4A6B82" }}>
                           <strong style={{ color: ACCENT }}>{picked.length}</strong> of {shownLocations.length}{locSearch.trim() ? " shown" : ""} selected
-                          {picked.length > 0 && <> · <strong style={{ color: "#E8563A" }}>{formatPrice(totalCents)}</strong> + tax</>}
+                          {picked.length > 0 && <> · {allFree ? <strong style={{ color: "#166534" }}>Free</strong> : <><strong style={{ color: "#E8563A" }}>{formatPrice(totalCents)}</strong> + tax</>}</>}
                         </span>
                         <span style={{ display: "flex", gap: 6 }}>
                           <button
@@ -833,13 +842,20 @@ export default function NewAdPage() {
                             </span>
                           )}
                         </span>
-                        <span style={{ fontWeight: 700, color: "#E8563A", whiteSpace: "nowrap" }}>{formatPrice(loc.pricePerRunCents)}<span style={{ fontWeight: 400, fontSize: 12, color: "#4A6B82" }}> + tax / 4 weeks</span></span>
+                        {isFreeStore(loc) ? (
+                          <span style={{ fontWeight: 700, color: "#166534", whiteSpace: "nowrap" }}>Free<span style={{ fontWeight: 400, fontSize: 12, color: "#4A6B82" }}> · your store</span></span>
+                        ) : (
+                          <span style={{ fontWeight: 700, color: "#E8563A", whiteSpace: "nowrap" }}>{formatPrice(loc.pricePerRunCents)}<span style={{ fontWeight: 400, fontSize: 12, color: "#4A6B82" }}> + tax / 4 weeks</span></span>
+                        )}
                       </div>
                       <div style={{ fontSize: 12, color: "#4A6B82" }}>
                         {loc.addressLine1}, {loc.city.name}, {loc.state.code} {loc.postalCode?.code}
                         {loc.storeNumber && <StoreNumber value={loc.storeNumber} />}
                       </div>
                       {loc.dailyCustomers ? <ShopperReach loc={loc} /> : null}
+                      {multiStore && freeSpots[loc.id] === 0 && (
+                        <div style={{ fontSize: 12, color: "#92400E" }}>You&apos;re using all {MAX_FREE_ADS_PER_STORE} free ads at your store, so this one is paid. End one to post free.</div>
+                      )}
                     </button>
                     );
                   })}
@@ -855,7 +871,9 @@ export default function NewAdPage() {
                 <div style={{ background: "#F0F7FF", border: "1px solid #4A90C4", borderRadius: 8, padding: "12px 16px", marginTop: 16 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14, fontWeight: 700, color: "#1A3A5C" }}>
                     <span>{picked.length} store{picked.length === 1 ? "" : "s"} selected</span>
-                    <span style={{ color: "#E8563A" }}>{formatPrice(totalCents)}<span style={{ fontWeight: 400, fontSize: 12, color: "#4A6B82" }}> + tax / 4 weeks</span></span>
+                    {allFree
+                      ? <span style={{ color: "#166534" }}>Free</span>
+                      : <span style={{ color: "#E8563A" }}>{formatPrice(totalCents)}<span style={{ fontWeight: 400, fontSize: 12, color: "#4A6B82" }}> + tax / 4 weeks</span></span>}
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
                     {picked.map((l) => (
@@ -1064,7 +1082,7 @@ export default function NewAdPage() {
                   if (!uploadedImageUrl) { setError(`Please add your ${isTemplate ? "photo" : "image"}: click the screen preview or drop it there.`); return; }
                   setError(""); setStep(4);
                 }}>
-                  {demo || swapping ? "Next: Review →" : <>Next: Review &amp; Pay →</>}
+                  {demo || swapping || allFree ? "Next: Review →" : <>Next: Review &amp; Pay →</>}
                 </Btn>
               </div>
             </div>
@@ -1079,7 +1097,9 @@ export default function NewAdPage() {
                   ? <>Confirm the demo ad. No payment: it shows only on this demo&apos;s private link.</>
                   : swapping
                   ? <>Confirm the new version. We&apos;ll review it; once approved it replaces your current ad. No payment.</>
-                  : <>Confirm your ad details. Payment of <strong>{formatPrice(totalCents + taxTotalCents)}</strong>{taxTotalCents > 0 ? " (with sales tax)" : ""}{picked.length > 1 ? ` for ${picked.length} stores` : ""} is collected on the next step.</>}
+                  : allFree
+                  ? <>Confirm your ad details. It&apos;s free at your own store, so there&apos;s no payment. We&apos;ll review it before it goes live.</>
+                  : <>Confirm your ad details. Payment of <strong>{formatPrice(totalCents + taxTotalCents)}</strong>{taxTotalCents > 0 ? " (with sales tax)" : ""}{payable.length > 1 ? ` for ${payable.length} stores` : ""} is collected on the next step.</>}
               </p>
 
               {/* Summary */}
@@ -1095,7 +1115,7 @@ export default function NewAdPage() {
                         {picked.map((l) => (
                           <div key={l.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13 }}>
                             <span>📍 <strong>{l.storeName}</strong>{l.storeNumber && <StoreNumber value={l.storeNumber} />}</span>
-                            <span>{formatPrice(l.pricePerRunCents)}</span>
+                            <span>{isFreeStore(l) ? "Free · your store" : formatPrice(l.pricePerRunCents)}</span>
                           </div>
                         ))}
                       </div>
@@ -1108,19 +1128,24 @@ export default function NewAdPage() {
                     <div><span style={{ color: "#4A6B82" }}>Shown:</span> on the demo link only, until it expires · no payment</div>
                   ) : swapping ? (
                     <div><span style={{ color: "#4A6B82" }}>Runs:</span> from approval until <strong>{new Date(swapping.endedAt).toLocaleDateString("en-US", { dateStyle: "medium" })}</strong> (same end date) · no payment</div>
+                  ) : allFree ? (
+                    <>
+                      <div><span style={{ color: "#4A6B82" }}>Price:</span> <strong style={{ color: "#166534" }}>Free</strong> · your own store</div>
+                      <div><span style={{ color: "#4A6B82" }}>Runs:</span> from approval, while your screen has open spots. Paying advertisers come first.</div>
+                    </>
                   ) : (
                     <>
                       <div><span style={{ color: "#4A6B82" }}>Duration:</span> 4 weeks (28 days)</div>
-                      <div><span style={{ color: "#4A6B82" }}>Price:</span> <strong>{formatPrice(totalCents)}</strong> <span style={{ color: "#4A6B82" }}>/ 4 weeks{picked.length > 1 ? ` · ${picked.length} stores` : ""}</span></div>
+                      <div><span style={{ color: "#4A6B82" }}>Price:</span> <strong>{formatPrice(totalCents)}</strong> <span style={{ color: "#4A6B82" }}>/ 4 weeks{payable.length > 1 ? ` · ${payable.length} stores` : ""}</span></div>
                       {taxTotalCents > 0 && (
                         <div>
                           <span style={{ color: "#4A6B82" }}>Sales tax:</span> {formatCents(taxTotalCents)}
-                          <span style={{ color: "#4A6B82" }}> · {picked.length === 1 && selectedLocation?.taxRateBps
-                            ? `${formatTaxRate(selectedLocation.taxRateBps)}${selectedLocation.taxAreaName ? `, ${selectedLocation.taxAreaName}` : ""}`
+                          <span style={{ color: "#4A6B82" }}> · {payable.length === 1 && payable[0].taxRateBps
+                            ? `${formatTaxRate(payable[0].taxRateBps)}${payable[0].taxAreaName ? `, ${payable[0].taxAreaName}` : ""}`
                             : "each store's local rate"}</span>
                         </div>
                       )}
-                      <div><span style={{ color: "#4A6B82" }}>Total:</span> <strong style={{ color: RED }}>{formatCents(totalCents + taxTotalCents)}</strong>{picked.length > 1 && <span style={{ color: "#4A6B82" }}> · one payment</span>}</div>
+                      <div><span style={{ color: "#4A6B82" }}>Total:</span> <strong style={{ color: RED }}>{formatCents(totalCents + taxTotalCents)}</strong>{payable.length > 1 && <span style={{ color: "#4A6B82" }}> · one payment</span>}</div>
                     </>
                   )}
                   {!isTemplate && contactWebsite.trim() && (
@@ -1154,7 +1179,7 @@ export default function NewAdPage() {
                 </label>
               )}
 
-              {!asTest && (
+              {!asTest && !allFree && (
               <label style={{ display: "flex", gap: 10, alignItems: "flex-start", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "12px 14px", marginBottom: 20, fontSize: 13, color: "#1A3A5C", cursor: "pointer", lineHeight: 1.5 }}>
                 <input
                   type="checkbox"
@@ -1168,7 +1193,7 @@ export default function NewAdPage() {
                   </span>
                 ) : (
                 <span>
-                  My business is within about {LOCAL_AD_RADIUS_MILES} miles of <strong>{picked.length > 1 ? picked.map((l) => l.storeName).join(", ") : selectedLocation?.storeName ?? "this store"}</strong>, or serves customers in {picked.length > 1 ? "each store's" : "its"} area. I understand ads for businesses farther away may be declined and refunded.
+                  My business is within about {LOCAL_AD_RADIUS_MILES} miles of <strong>{payable.map((l) => l.storeName).join(", ") || "this store"}</strong>, or serves customers in {payable.length > 1 ? "each store's" : "its"} area. I understand ads for businesses farther away may be declined and refunded.
                 </span>
                 )}
               </label>
@@ -1176,8 +1201,8 @@ export default function NewAdPage() {
 
               <div style={{ display: "flex", gap: 12, justifyContent: "space-between" }}>
                 <Btn secondary onClick={() => setStep(2)}>← Back</Btn>
-                <Btn onClick={submitAd} disabled={loading || (!asTest && !localConfirmed)}>
-                  {loading ? "Submitting…" : editingAdId ? "Save changes →" : swapping ? "Send for review →" : demo ? "Add to demo →" : asTest ? "Post test ad →" : "Submit & Pay →"}
+                <Btn onClick={submitAd} disabled={loading || (!asTest && !allFree && !localConfirmed)}>
+                  {loading ? "Submitting…" : editingAdId ? "Save changes →" : swapping ? "Send for review →" : demo ? "Add to demo →" : asTest ? "Post test ad →" : allFree ? "Submit for review →" : "Submit & Pay →"}
                 </Btn>
               </div>
             </div>
@@ -1199,8 +1224,8 @@ export default function NewAdPage() {
             <div style={{ fontSize: 12, color: "#4A6B82", marginTop: 10 }}>
               {selectedLocation
                 ? picked.length > 1
-                  ? <>Showing at <strong style={{ color: ACCENT }}>{picked.length} stores</strong> · {formatPrice(totalCents)} + tax / 4 weeks</>
-                  : <>Showing at <strong style={{ color: ACCENT }}>{selectedLocation.storeName}</strong> · {formatPrice(selectedLocation.pricePerRunCents)} + tax / 4 weeks</>
+                  ? <>Showing at <strong style={{ color: ACCENT }}>{picked.length} stores</strong> · {allFree ? "free" : `${formatPrice(totalCents)} + tax / 4 weeks`}</>
+                  : <>Showing at <strong style={{ color: ACCENT }}>{selectedLocation.storeName}</strong> · {allFree ? "free, your own store" : `${formatPrice(selectedLocation.pricePerRunCents)} + tax / 4 weeks`}</>
                 : "Choose a store to see where your ad will run."}
             </div>
             {step < 3 && <ImageSizeGuide show={step === 1 ? "both" : design} />}

@@ -1,4 +1,4 @@
-# Handoff: 2026-10-22 (updated 2026-11-26)
+# Handoff: 2026-10-22 (updated 2026-12-06)
 
 ## Where things stand
 
@@ -32,6 +32,24 @@
   - `LeaveFrame` (`src/components/layout/LeaveFrame.tsx`, in the root layout) moves any non-display page out of a frame
   - before this, tapping Home inside the Live Ads full-screen view loaded the site inside the iframe, where Stripe checkout can't open
 - **This computer** (the second dev machine) was synced to `main`. Its `.env.local` now uses `sslmode=verify-full`, but it still lacks the Google sign-in variables.
+
+## 2026-12-06 summary
+
+- **Free ads for store owners** (PR #176, migration `0035_free_owner_ads` applied, deployed). A partner can run a few ads at their own store without paying.
+  - **Admin Panel → All Ads → Approve free**, on pending ads posted by store owners (`/api/admin/ads/[id]/approve-free`, `approveFreeAd()` in `src/lib/free-ads.ts`). It refuses unless the advertiser is the store's owner (`ads.user_id = locations.store_owner_id`). Limit: **3 at a time per store** (`MAX_FREE_ADS_PER_STORE` in `src/types/index.ts`).
+  - New payment status **`free`**, with no payment row, so Revenue, Earnings and Sales Tax leave them out. Only Approve free can set it, not the Edit form.
+  - **Paying advertisers come first:** screens and Live Ads show free ads only in the spots paid ads leave under 40 per store (`onScreen()` in `src/lib/ad-filters.ts`, `ADS_PER_STORE_GOAL`). The newest free ad drops off first, and it comes back when a spot opens. The Sales page's live count is paid ads only.
+  - **They keep running:** the daily cron adds 4 weeks to free ads ending within 7 days (`extendFreeAds()`), while the advertiser still owns the store and it's active. Otherwise they end normally.
+  - New code that checks `payment_status = 'paid'` for a live ad should use `clearedAd` or `onScreen()` instead.
+  - Until it's approved, the owner's ad still shows **Pay Now**, so tell them not to pay.
+- **Store owner picker** (admins): All Locations → Manage → Edit Location → Store owner. Lists store-owner and admin accounts. The new owner earns on new payments only; recorded earnings don't move.
+- **76 Gas Station** (#Store-8, Arlington, 9.3% tax, 50% share) was moved to its owner's account, and their "Poster ad" is live and free.
+- **Fix:** denial emails no longer promise a "$0.00 refund" for ads that were never paid.
+- **Still open** (the 2026-11-26 list below also applies)
+  - **Store ownership:** Fast Eddies, SAS Food Mart, M&M Mart, New Berry and Shell (#Store-7, Everett, 25%) were still under admin accounts when last checked. Move any partner stores with the new picker.
+  - **Stripe EIN:** not confirmed as done; the payout pause date was 2026-11-27.
+  - **CPA:** also ask how to treat free ads given to store partners.
+- **This computer:** dev server stopped. Neon is through **`0035`**.
 
 ## 2026-11-26 summary
 

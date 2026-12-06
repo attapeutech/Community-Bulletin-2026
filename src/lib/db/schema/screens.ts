@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, timestamp, boolean, index } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { locations } from "./locations";
 
@@ -12,6 +12,10 @@ export const screenDevices = pgTable("screen_devices", {
   label: text("label"),                              // admin note, e.g. "Fast Eddies TV"
   locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
   assignedAt: timestamp("assigned_at"),
+  // "auto" = registered itself (src/lib/screens.ts), "admin" = set or unassigned by hand (auto leaves it alone)
+  assignedBy: text("assigned_by"),
+  showingSince: timestamp("showing_since"),          // on currentPath without a break since
+  signedIn: boolean("signed_in").default(false).notNull(),  // someone is signed in: a person's computer, not a TV
   checkins: integer("checkins").default(1).notNull(),
   firstSeenAt: timestamp("first_seen_at").defaultNow().notNull(),
   lastSeenAt: timestamp("last_seen_at").defaultNow().notNull(),

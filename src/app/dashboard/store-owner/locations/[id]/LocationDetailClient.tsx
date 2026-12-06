@@ -1,5 +1,6 @@
 "use client";
 
+import { AUTO_ASSIGN_HOURS } from "@/lib/screen-names";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -124,6 +125,7 @@ function DisplayScreenCard({ slug }: { slug: string }) {
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">1.</span> On your TV, open a web browser (Chrome, Edge, or Firefox)</div>
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">2.</span> Navigate to the URL above, or scan the QR code with a phone and follow the link</div>
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">3.</span> Press <kbd className="text-[10px] bg-[#F0F7FF] border border-[#D8E4EE] rounded px-1.5 py-0.5 font-mono">F11</kbd> for fullscreen — ads will rotate automatically</div>
+            <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">4.</span> Leave it on, and don&apos;t sign in on the TV. After about {`${AUTO_ASSIGN_HOURS} hours `}it&apos;s registered as this store&apos;s TV by itself, and ad views start counting</div>
           </div>
         </div>
       </div>

@@ -253,6 +253,13 @@
       "when": 1796583670906,
       "tag": "0035_free_owner_ads",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796596257271,
+      "tag": "0036_auto_assign_screens",
+      "breakpoints": true
     }
   ]
 }

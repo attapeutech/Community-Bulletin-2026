@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { screenDevices, locations, cities, states, postalCodes } from "@/lib/db/schema";
 import { and, asc, desc, eq, gte, isNull, lt, or, isNotNull } from "drizzle-orm";
+import { AUTO_ASSIGN_HOURS } from "@/lib/screen-names";
 import ScreensClient, { type ScreenRow } from "./ScreensClient";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,9 @@ export default async function AdminScreensPage() {
       city: cities.name,
       state: states.code,
       zip: postalCodes.code,
+      assignedBy: screenDevices.assignedBy,
+      showingSince: screenDevices.showingSince,
+      signedIn: screenDevices.signedIn,
       checkins: screenDevices.checkins,
       firstSeenAt: screenDevices.firstSeenAt,
       lastSeenAt: screenDevices.lastSeenAt,
@@ -47,7 +51,7 @@ export default async function AdminScreensPage() {
     .limit(200);
 
   const locationOptions = await db
-    .select({ id: locations.id, storeName: locations.storeName, storeNumber: locations.storeNumber, slug: locations.slug })
+    .select({ id: locations.id, storeName: locations.storeName, displayName: locations.displayName, storeNumber: locations.storeNumber, slug: locations.slug })
     .from(locations)
     .where(eq(locations.isActive, true))
     .orderBy(asc(locations.storeName));
@@ -61,6 +65,7 @@ export default async function AdminScreensPage() {
           .filter(Boolean)
           .join(", ") || null
       : null,
+    showingSince: r.showingSince?.toISOString() ?? null,
     firstSeenAt: r.firstSeenAt.toISOString(),
     lastSeenAt: r.lastSeenAt.toISOString(),
   }));
@@ -69,9 +74,9 @@ export default async function AdminScreensPage() {
     <div className="max-w-[1000px]">
       <h1 className="font-serif text-[26px] font-bold text-[#1A3A5C] mb-1.5">Screens</h1>
       <p className="text-sm text-[#4A6B82] mb-6">
-        Browsers running a display screen check in about once a minute. Assign one to a location and it switches to that
-        store&apos;s screen within a minute — no need to visit the store. A TV that&apos;s been on for hours shows a long
-        &ldquo;On for&rdquo; time.
+        A new store&apos;s TV is added here by itself: open the store&apos;s display page on the TV and leave it on. After about{" "}
+        {`${AUTO_ASSIGN_HOURS} hours `}it&apos;s assigned to that store and named, e.g. &ldquo;Fast Eddies TV&rdquo;. Ad views are counted only
+        on assigned screens.
       </p>
       <ScreensClient screens={screens} locations={locationOptions} nowIso={new Date(now).toISOString()} />
     </div>

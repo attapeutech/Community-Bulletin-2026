@@ -37,19 +37,27 @@
 
 - **Free ads for store owners** (PR #176, migration `0035_free_owner_ads` applied, deployed). A partner can run a few ads at their own store without paying.
   - **Admin Panel → All Ads → Approve free**, on pending ads posted by store owners (`/api/admin/ads/[id]/approve-free`, `approveFreeAd()` in `src/lib/free-ads.ts`). It refuses unless the advertiser is the store's owner (`ads.user_id = locations.store_owner_id`). Limit: **3 at a time per store** (`MAX_FREE_ADS_PER_STORE` in `src/types/index.ts`).
-  - New payment status **`free`**, with no payment row, so Revenue, Earnings and Sales Tax leave them out. Only Approve free can set it, not the Edit form.
+  - New payment status **`free`**, with no payment row, so Revenue, Earnings and Sales Tax leave them out. It's set by Approve free, or when an owner posts or renews at their own store (below), never by the Edit form.
   - **Paying advertisers come first:** screens and Live Ads show free ads only in the spots paid ads leave under 40 per store (`onScreen()` in `src/lib/ad-filters.ts`, `ADS_PER_STORE_GOAL`). The newest free ad drops off first, and it comes back when a spot opens. The Sales page's live count is paid ads only.
   - **They keep running:** the daily cron adds 4 weeks to free ads ending within 7 days (`extendFreeAds()`), while the advertiser still owns the store and it's active. Otherwise they end normally.
   - New code that checks `payment_status = 'paid'` for a live ad should use `clearedAd` or `onScreen()` instead.
-  - Until it's approved, the owner's ad still shows **Pay Now**, so tell them not to pay.
+- **Store owners post without paying** (PR #179, no migration). At their own store, an owner's ad skips Stripe and goes straight to review, up to the same 3 per store. Renewals there are free too.
+  - Post a New Ad asks `/api/ads/free-stores` which stores are free. `POST /api/ads` decides again on the server and returns `payAdId`, the ad to pay for (null if none). In a mixed order, only the other stores are paid for.
+  - Reviewers get a notification (`notifyFreeAdToReview`) and approve these in **Review Ads**. Approve free is still there for ads posted as unpaid.
+- **Best image size on Post a New Ad** (PR #178, no migration): 1920 × 1080 for a flyer or design, 1080 × 1350 for the Sale template photo (`ImageSizeGuide` in `src/app/ads/new/page.tsx`). Also on the Help page.
+- **People can change their own email** (PR #180, no migration): Account → Change email. See "Changing your email" below.
+- **A new store's TV assigns and names itself** (PR #181, migration `0036_auto_assign_screens` applied, deployed). See "Remote screen setup".
 - **Store owner picker** (admins): All Locations → Manage → Edit Location → Store owner. Lists store-owner and admin accounts. The new owner earns on new payments only; recorded earnings don't move.
-- **76 Gas Station** (#Store-8, Arlington, 9.3% tax, 50% share) was moved to its owner's account, and their "Poster ad" is live and free.
+- **76 Gas Station** (#Store-8, Arlington, 9.3% tax, 50% share) was moved to a store-owner account. It has no live ads: its only one is an unpaid, pending "Poster ad" from the owner of **Crossroads market76** (a separate store, where they have an approved free ad).
 - **Fix:** denial emails no longer promise a "$0.00 refund" for ads that were never paid.
 - **Still open** (the 2026-11-26 list below also applies)
+  - **76's TV isn't the screen assigned to it.** When checked after the deploy, the assigned screen (`086f199a…`) was offline, had only 35 check-ins, and was on the same network as a signed-in computer. The likely TV is `3cd56d76…` (online, nobody signed in, steady since 2026-12-06). Assign that one and set the other to Not assigned. Until then 76's views don't count, and the TV can't assign itself while the other was seen in the last 7 days.
+  - **76's unpaid "Poster ad":** ask the Crossroads owner whether it's a leftover before removing it.
+  - **M&M Mart TV:** last seen 2026-11-30, so it may be off or offline.
   - **Store ownership:** Fast Eddies, SAS Food Mart, M&M Mart, New Berry and Shell (#Store-7, Everett, 25%) were still under admin accounts when last checked. Move any partner stores with the new picker.
   - **Stripe EIN:** not confirmed as done; the payout pause date was 2026-11-27.
   - **CPA:** also ask how to treat free ads given to store partners.
-- **This computer:** dev server stopped. Neon is through **`0035`**.
+- **This computer:** dev server stopped. Neon is through **`0036`**.
 
 ## 2026-11-26 summary
 
@@ -468,7 +476,7 @@ Context: after two weeks of door-knocking, store owners and advertisers are inte
 - Production had been built with `db:push`, so Drizzle's migration history was empty. All migrations up to `0004_ad_analytics` were recorded as applied in Neon's `drizzle.__drizzle_migrations`, so `npm run db:migrate` works normally from here.
 - **Run migrations against the direct (non-pooled) Neon host:** remove `-pooler` from the hostname. Restores and DDL can fail through the pooler.
 - `0003` and `0004` have hand-written timestamps (`when: 1750…`) that are older than `0002`. They are already applied, so this is harmless, but generate future migrations with `npm run db:generate` rather than writing them by hand.
-- **Applied to Neon through `0035`** (`0035_free_owner_ads` 2026-12-06; `0033_sales_tax` and `0034_offline_store_paid` by 2026-11-26; `0032_ad_show_qr` 2026-11-17; `0030_ad_orders` and `0031_lead_places` 2026-11-15; `0022_sales_proposals` applied 2026-11-01, `0023_ad_swaps` 2026-11-03, `0024_equipment`, `0025_location_setup` and `0026_equipment_photos` 2026-11-07, `0027_equipment_remote` and `0028_equipment_windows_login` 2026-11-08, `0029_qr_counters` 2026-11-14):
+- **Applied to Neon through `0036`** (`0035_free_owner_ads` and `0036_auto_assign_screens` 2026-12-06; `0033_sales_tax` and `0034_offline_store_paid` by 2026-11-26; `0032_ad_show_qr` 2026-11-17; `0030_ad_orders` and `0031_lead_places` 2026-11-15; `0022_sales_proposals` applied 2026-11-01, `0023_ad_swaps` 2026-11-03, `0024_equipment`, `0025_location_setup` and `0026_equipment_photos` 2026-11-07, `0027_equipment_remote` and `0028_equipment_windows_login` 2026-11-08, `0029_qr_counters` 2026-11-14):
   - `0012_location_traffic`: `locations.daily_customers` and `traffic_updated_at`
   - `0013_screen_devices`
   - `0014_direct_deposits`
@@ -551,6 +559,13 @@ Context: after two weeks of door-knocking, store owners and advertisers are inte
 - **Welcome email:** optional `sendAccountCreatedEmail`. It never includes the password.
 - **Code:** `src/lib/temp-password.ts`, which hashes with better-auth's own hasher and writes the `credential` account.
 
+## Changing your email (2026-12-06)
+
+- **Steps:** Account → Change email. The new address and current password send a 6-digit code to the **new** address; nothing changes until it's entered. Then other devices are signed out and the old address gets a notice.
+- **Google-only accounts** have no password, so they must have signed in within the last 15 minutes.
+- **Limits:** codes last 15 minutes, 5 wrong tries per code, 8 requests an hour (wrong passwords count).
+- **Code:** `src/lib/email-change.ts` and `/api/user/email` (POST sends the code, PATCH confirms). Pending changes are kept in `verifications`.
+
 ## Sign in with Google (2026-10-27)
 
 - **On/off:** on when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (build variable) and `GOOGLE_CLIENT_SECRET` are set (`src/lib/google-auth.ts`, `socialProviders` in `src/lib/auth/index.ts`). Without them the "Continue with Google" buttons are hidden. Both are set in Coolify and `.env.local`.
@@ -611,7 +626,12 @@ Context: after two weeks of door-knocking, store owners and advertisers are inte
 ## Remote screen setup (2026-10-26)
 
 - **Check-ins:** every display page (including the iframe inside Live Ads) keeps a random device id in localStorage (`src/lib/screen-device.ts`). It checks in about once a minute through public `POST /api/display/screen/checkin`, which records it in `screen_devices` and ignores bots, including headless browsers.
-- **Admin page:** **Admin → Screens** (`/dashboard/admin/screens`) lists screens with online status, uptime, check-ins, device and IP. Assign a location and label with `PATCH /api/admin/screens/[id]`.
+- **Admin page:** **Admin → Screens** (`/dashboard/admin/screens`) lists screens with online status, time on the current page without a break, check-ins, device and IP. **Store TVs** (assigned) are separate from **Other browsers**, which are mostly people looking. **This is the <Store> TV** assigns and names a screen in one click (`PATCH /api/admin/screens/[id]`).
+- **Automatic assignment** (2026-12-06, `autoAssign()` in `src/lib/screens.ts`): an unassigned screen that shows one active store's page for 2 hours (`AUTO_ASSIGN_HOURS`) is assigned to it and named "<Store> TV".
+  - A silence over 10 minutes or a change of page starts the 2 hours again.
+  - It skips phones, browsers where someone is signed in, stores with an assigned screen seen in the last 7 days, and screens an admin unassigned. A store's second TV is assigned by hand.
+  - `screen_devices.assigned_by` is `auto` or `admin` (null if assigned before this).
+  - For a new store: open its display page on the TV, leave it on, and don't sign in on it.
 - **Switching:** the screen switches to `/display/<slug>` (the whole tab, even from inside the iframe) at its next check-in. It remembers the slug, so `/live-ads` jumps straight there after a reboot.
 - **Clean-up:** unassigned devices not seen for 30 days are deleted when the Screens page loads.
 - **Fast Eddies TV:** assigned this way on 2026-10-26 (IP 174.61.164.96, label "Fast Eddies TV"), after it had been set up pointing at `/live-ads`.
@@ -679,7 +699,7 @@ Ideas not built yet: printable QR labels per device (scan → its record), offli
 
 - **Screen views** (`ads.view_count`): one each time a display screen actually shows the ad.
   - Sent by `display/[slug]` on each carousel `select`, plus once at load. Data refreshes never re-count.
-  - Recorded by public `POST /api/ads/[id]/track` with `{event:"view", location:<slug>, device:<screen device id>}`. It only counts approved, currently running ads booked at that store, **shown on a screen registered to that store** (a `screen_devices` row with that `location_id`, set in Admin → Screens; since 2026-11-03). View Live tabs, store owners' browsers and localhost play ads but don't count. **A new store's TV must be assigned in Admin → Screens, or its views don't count.**
+  - Recorded by public `POST /api/ads/[id]/track` with `{event:"view", location:<slug>, device:<screen device id>}`. It only counts approved, currently running ads booked at that store, **shown on a screen registered to that store** (a `screen_devices` row with that `location_id`, set in Admin → Screens; since 2026-11-03). View Live tabs, store owners' browsers and localhost play ads but don't count. **Views count only once a new store's TV is assigned**, which happens by itself after about 2 hours (see "Remote screen setup") or in Admin → Screens.
   - **At most one view per ad per screen per minute** (since 2026-11-14; was 5 seconds). Only a counted view restarts the minute. In memory, per server process, so a restart forgets it.
   - Dashboard page opens no longer count.
 - **Website visits** (`ads.website_click_count`): opening the advertiser's website. That's a QR scan of a website-only ad, **See the deal** on the QR page (`/go/[id]/deal`), or a website-link click on the public ad page (track route, `website_click`), both through `recordWebsiteVisit()` in `src/lib/click-tracking.ts`.

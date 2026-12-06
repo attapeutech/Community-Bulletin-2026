@@ -1,7 +1,7 @@
 import { requireStoreOwner, getSession } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { locations, ads, users, cities, states, postalCodes } from "@/lib/db/schema";
-import { eq, and, asc, desc } from "drizzle-orm";
+import { eq, and, asc, desc, inArray, or } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { listedAd } from "@/lib/ad-filters";
 import Link from "next/link";
@@ -77,6 +77,15 @@ export default async function LocationDetailPage({
     .where(and(eq(ads.locationId, id), listedAd))
     .orderBy(asc(ads.displayOrder), desc(ads.createdAt));
 
+  // Admins can move the store to its owner's account (the current owner is always listed)
+  const ownerOptions = isAdmin
+    ? await db
+        .select({ id: users.id, name: users.name, email: users.email, role: users.role })
+        .from(users)
+        .where(or(eq(users.id, loc.storeOwnerId), and(inArray(users.role, ["store_owner", "admin"]), eq(users.banned, false))))
+        .orderBy(desc(users.role), asc(users.name))
+    : [];
+
   // Serialize dates and coerce nullable fields
   const serializedAds = locationAds.map((a) => ({
     ...a,
@@ -91,6 +100,7 @@ export default async function LocationDetailPage({
       location={loc}
       initialAds={serializedAds}
       isAdmin={isAdmin}
+      ownerOptions={ownerOptions}
     />
   );
 }

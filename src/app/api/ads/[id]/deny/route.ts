@@ -89,7 +89,7 @@ export async function PATCH(
       reviewNote,
       adId: id,
       amountFormatted,
-      refundStatus: (refundResult.status === "refunded" ? "refunded" : "refund_pending") as "refunded" | "refund_pending",
+      refundStatus: refundResult.status,
     });
     if (!emailResult.success) {
       console.error("[deny] Failed to send denial email to", row.user.email, emailResult.error);

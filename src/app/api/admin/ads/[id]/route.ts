@@ -9,7 +9,7 @@ const editSchema = z.object({
   title:          z.string().min(1).max(200).optional(),
   description:    z.string().max(1000).nullable().optional(),
   status:         z.enum(["pending", "approved", "denied", "expired", "cancelled"]).optional(),
-  paymentStatus:  z.enum(["unpaid", "paid", "refunded", "refund_pending", "failed"]).optional(),
+  paymentStatus:  z.enum(["unpaid", "paid", "refunded", "refund_pending", "failed", "free"]).optional(),
   startedAt:      z.string().datetime().optional(),
   endedAt:        z.string().datetime().optional(),
   imageUrl:       z.string().url().optional(),
@@ -48,8 +48,14 @@ export async function PATCH(
     const resultingStatus        = fields.status        ?? current.status;
     const resultingPaymentStatus = fields.paymentStatus ?? current.paymentStatus;
 
-    // An approved ad must have paid status — if not, demote to pending
-    if (resultingStatus === "approved" && resultingPaymentStatus !== "paid") {
+    // "Free" is only given by Approve free, which checks the store's owner and the limit
+    if (fields.paymentStatus === "free" && current.paymentStatus !== "free") {
+      return NextResponse.json({ success: false, error: "Use Approve free on the ad to make it free" }, { status: 409 });
+    }
+
+    // An approved ad must be paid, or a free ad that was already approved — if not, demote to pending
+    const stillFree = resultingPaymentStatus === "free" && current.status === "approved";
+    if (resultingStatus === "approved" && resultingPaymentStatus !== "paid" && !stillFree) {
       fields.status = "pending";
     }
 

@@ -21,6 +21,7 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "refunded",
   "refund_pending",
   "failed",
+  "free",   // a store owner's ad at their own store, approved without payment (src/lib/free-ads.ts)
 ]);
 
 export const ads = pgTable("ads", {

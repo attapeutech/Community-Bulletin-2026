@@ -9,6 +9,7 @@ import { HeartButton } from "@/components/ui/HeartButton";
 import { ShareButton } from "@/components/ui/ShareButton";
 import type { Metadata } from "next";
 import { SITE_NAME } from "@/lib/site";
+import { clearedAd } from "@/lib/ad-filters";
 
 // Link previews when the page is shared: ad photo, title, store and description
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     .innerJoin(locations, eq(ads.locationId, locations.id))
     .innerJoin(cities, eq(locations.cityId, cities.id))
     .innerJoin(states, eq(locations.stateId, states.id))
-    .where(and(eq(ads.id, id), eq(ads.status, "approved"), eq(ads.paymentStatus, "paid")))
+    .where(and(eq(ads.id, id), eq(ads.status, "approved"), clearedAd))
     .limit(1)
     .catch(() => []);
   if (!ad) return { title: "Ad not found", robots: { index: false } };
@@ -58,6 +59,7 @@ export default async function PublicAdDetailPage({
       status: ads.status,
       startedAt: ads.startedAt,
       endedAt: ads.endedAt,
+      paymentStatus: ads.paymentStatus,
       contactPhone:   ads.contactPhone,
       contactAddress: ads.contactAddress,
       contactWebsite: ads.contactWebsite,
@@ -79,7 +81,7 @@ export default async function PublicAdDetailPage({
     .innerJoin(cities, eq(locations.cityId, cities.id))
     .innerJoin(states, eq(locations.stateId, states.id))
     .innerJoin(postalCodes, eq(locations.postalCodeId, postalCodes.id))
-    .where(and(eq(ads.id, id), eq(ads.status, "approved"), eq(ads.paymentStatus, "paid")))
+    .where(and(eq(ads.id, id), eq(ads.status, "approved"), clearedAd))
     .limit(1);
 
   if (!row) notFound();
@@ -109,9 +111,11 @@ export default async function PublicAdDetailPage({
               <span style={{ width: 6, height: 6, background: "#16a34a", borderRadius: "50%", display: "inline-block" }} />
               Live Now
             </span>
-            <span style={{ fontSize: 12, color: "#4A6B82" }}>
-              through {fmt(row.endedAt)}
-            </span>
+            {row.paymentStatus !== "free" && (
+              <span style={{ fontSize: 12, color: "#4A6B82" }}>
+                through {fmt(row.endedAt)}
+              </span>
+            )}
             <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8 }}>
               <HeartButton adId={row.id} variant="pill" />
               <ShareButton adId={row.id} title={row.title} text={`At ${displayName}, ${row.cityName}`} />
@@ -179,7 +183,7 @@ export default async function PublicAdDetailPage({
           )}
 
           <Row label="Run dates">
-            <span style={{ color: "#1A3A5C" }}>{fmt(row.startedAt)} – {fmt(row.endedAt)}</span>
+            <span style={{ color: "#1A3A5C" }}>{row.paymentStatus === "free" ? `Since ${fmt(row.startedAt)}` : `${fmt(row.startedAt)} – ${fmt(row.endedAt)}`}</span>
           </Row>
 
           <Row label="Ad ID" last>

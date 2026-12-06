@@ -3,6 +3,7 @@ import { db } from "@/lib/db/client";
 import { ads, demos, locations, cities, states, postalCodes } from "@/lib/db/schema";
 import { eq, and, or, lte, gte, gt, asc, min, isNull } from "drizzle-orm";
 import { getAdvertiseSlideSettings, getDisplayDesign } from "@/lib/settings";
+import { onScreen } from "@/lib/ad-filters";
 
 // One value per running server process (shared across route bundles)
 const SERVER_VERSION: string = ((globalThis as any).__cbServerVersion ??= String(Date.now()));
@@ -30,11 +31,11 @@ const adColumns = {
   templateData: ads.templateData,
 };
 
-// Paid ads; display previews (?preview=) also get admin test ads. A sales demo link (?demo=) shows only
+// Paid ads, and store owners' free ads while there are open spots; display previews (?preview=) also get admin test ads. A sales demo link (?demo=) shows only
 // that demo's ads, the one advertiser being pitched. Demo ads never show on previews.
-const shownAds = (preview: boolean, demoId?: string | null) => demoId
+const shownAds = (now: Date, preview: boolean, demoId?: string | null) => demoId
   ? eq(ads.demoId, demoId)
-  : or(eq(ads.paymentStatus, "paid"), preview ? and(eq(ads.isTest, true), isNull(ads.demoId)) : undefined);
+  : or(onScreen(now), preview ? and(eq(ads.isTest, true), isNull(ads.demoId)) : undefined);
 
 async function allLocationsResponse(now: Date, preview: boolean) {
   const liveAds = await db
@@ -44,7 +45,7 @@ async function allLocationsResponse(now: Date, preview: boolean) {
     .where(and(
       eq(locations.isActive, true),
       eq(ads.status, "approved"),
-      shownAds(preview),
+      shownAds(now, preview),
       lte(ads.startedAt, now),
       gte(ads.endedAt, now)
     ))
@@ -141,7 +142,7 @@ export async function GET(
         and(
           eq(ads.locationId, location.id),
           eq(ads.status, "approved"),
-          shownAds(preview, demoId),
+          shownAds(now, preview, demoId),
           lte(ads.startedAt, now),
           gte(ads.endedAt, now)
         )

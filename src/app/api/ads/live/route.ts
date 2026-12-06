@@ -3,6 +3,7 @@ import { db } from "@/lib/db/client";
 import { ads, locations, cities, states, postalCodes } from "@/lib/db/schema";
 import { eq, and, lte, gte, asc, or, ilike, min } from "drizzle-orm";
 import { getAdvertiseSlideSettings } from "@/lib/settings";
+import { onScreen } from "@/lib/ad-filters";
 
 // GET /api/ads/live — public: all currently running ads, searchable
 export async function GET(req: NextRequest) {
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
 
     const baseWhere = and(
       eq(ads.status, "approved"),
-      eq(ads.paymentStatus, "paid"),
+      onScreen(now),
       lte(ads.startedAt, now),
       gte(ads.endedAt, now),
       eq(locations.isActive, true),

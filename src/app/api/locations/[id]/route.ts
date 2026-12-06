@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db/client";
-import { locations, states, cities, postalCodes, ads, payments, ownerEarnings } from "@/lib/db/schema";
+import { locations, states, cities, postalCodes, ads, payments, ownerEarnings, users } from "@/lib/db/schema";
 import { and, eq, count } from "drizzle-orm";
 import { getSession } from "@/lib/auth/session";
 import { refreshStoreTaxRate } from "@/lib/store-tax";
@@ -29,6 +29,7 @@ const updateSchema = z.object({
   logoUrl: z.string().url().nullable().optional(),
   businessHours: z.string().max(500).nullable().optional(),
   dailyCustomers: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  storeOwnerId: z.string().uuid().optional(),
 });
 
 // PATCH /api/locations/[id]
@@ -60,6 +61,16 @@ export async function PATCH(
       delete data.shareRateBps;
       delete data.equipmentProvided;
       delete data.dailyCustomers;
+      delete data.storeOwnerId;
+    }
+
+    // Moving the store to another account: it must be a store owner's (or ours). Only new payments
+    // earn for them; earnings already recorded stay with the previous owner.
+    if (data.storeOwnerId && data.storeOwnerId !== location.storeOwnerId) {
+      const [owner] = await db.select({ role: users.role, banned: users.banned }).from(users).where(eq(users.id, data.storeOwnerId)).limit(1);
+      if (!owner || owner.banned || (owner.role !== "store_owner" && owner.role !== "admin")) {
+        return NextResponse.json({ success: false, error: "Choose a store owner's account" }, { status: 422 });
+      }
     }
 
     // Make sure the new place is consistent: ZIP in the city, city in the state, state in the country

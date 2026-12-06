@@ -5,6 +5,7 @@ import { eq, and, lt, inArray } from "drizzle-orm";
 import { pushDisplayRefresh } from "@/lib/socket/notify";
 import { releaseEarnings, fillStripeFees } from "@/lib/earnings";
 import { notifyAdsExpired, notifyAdsExpiringSoon, notifyLeadFollowUps, notifyTodaysAppointments } from "@/lib/notifications";
+import { extendFreeAds } from "@/lib/free-ads";
 import { stripeConnectEnabled } from "@/lib/stripe";
 import { runDirectDeposits, payoutDayOfMonth, PAYOUT_DAY } from "@/lib/direct-deposits";
 
@@ -47,6 +48,12 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Store owners' free ads keep running: extend them before the "ends soon" notices and expiry below
+  const freeExtended = await extendFreeAds(now).catch(err => {
+    console.error("[cron/expire-ads] extending free ads failed", err);
+    return 0;
+  });
+
   // Warn advertisers whose ads end within 24 hours (once per run)
   const expiringSoon = await notifyAdsExpiringSoon(now);
 
@@ -68,7 +75,7 @@ export async function POST(req: NextRequest) {
     .where(and(eq(ads.status, "approved"), lt(ads.endedAt, now)));
 
   if (expired.length === 0) {
-    return NextResponse.json({ success: true, expired: 0, expiringSoon, leadReminders, appointmentsToday, earnings, directDeposits });
+    return NextResponse.json({ success: true, expired: 0, freeExtended, expiringSoon, leadReminders, appointmentsToday, earnings, directDeposits });
   }
 
   const adIds = expired.map(a => a.id);
@@ -94,5 +101,5 @@ export async function POST(req: NextRequest) {
   }
 
   console.log(`[cron/expire-ads] Expired ${adIds.length} ad(s) across ${affectedLocations.length} location(s)`);
-  return NextResponse.json({ success: true, expired: adIds.length, locations: affectedLocations.map(l => l.slug), expiringSoon, leadReminders, appointmentsToday, earnings, directDeposits });
+  return NextResponse.json({ success: true, expired: adIds.length, locations: affectedLocations.map(l => l.slug), freeExtended, expiringSoon, leadReminders, appointmentsToday, earnings, directDeposits });
 }

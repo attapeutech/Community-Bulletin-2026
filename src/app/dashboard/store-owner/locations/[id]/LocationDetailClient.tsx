@@ -38,6 +38,7 @@ const editSchema = z.object({
   category:          z.string().max(100).optional(),
   businessHours:     z.string().max(500).optional(),
   logoUrl:           z.string().optional(),
+  storeOwnerId:      z.string().optional(),   // admins only
 });
 type EditFormData = z.infer<typeof editSchema>;
 
@@ -58,6 +59,7 @@ type Location = {
   description: string | null; category: string | null;
   logoUrl: string | null; businessHours: string | null;
   countryId: string; stateId: string; cityId: string; postalCodeId: string;
+  storeOwnerId: string;
   dailyCustomers: number | null; trafficUpdatedAt: Date | string | null;
   city: { name: string }; state: { code: string }; postalCode: { code: string };
 };
@@ -225,11 +227,12 @@ function DangerZoneCard({ location }: { location: Location }) {
 }
 
 export default function LocationDetailClient({
-  location, initialAds, isAdmin,
+  location, initialAds, isAdmin, ownerOptions,
 }: {
   location: Location;
   initialAds: Ad[];
   isAdmin: boolean;
+  ownerOptions: { id: string; name: string; email: string; role: string }[];
 }) {
   const [adList, setAdList] = useState<Ad[]>(initialAds);
   const [saving, setSaving] = useState(false);
@@ -259,6 +262,7 @@ export default function LocationDetailClient({
       category:          location.category ?? "",
       businessHours:     location.businessHours ?? "",
       logoUrl:           location.logoUrl ?? "",
+      storeOwnerId:      location.storeOwnerId,
     },
   });
 
@@ -596,7 +600,22 @@ export default function LocationDetailClient({
               {/* Pricing & revenue share — set by CommunityBulletin admins */}
               {isAdmin ? (
                 <div className="bg-[#F7F9FC] rounded-xl p-4 border border-[#D8E4EE] flex flex-col gap-4">
-                  <div className="text-[11px] font-semibold text-[#4A6B82] uppercase tracking-[0.04em]">Pricing &amp; Revenue Share · admin only</div>
+                  <div className="text-[11px] font-semibold text-[#4A6B82] uppercase tracking-[0.04em]">Owner, Pricing &amp; Revenue Share · admin only</div>
+                  <div>
+                    <Label htmlFor="storeOwnerId" className="mb-1.5 text-[11px] font-semibold text-[#4A5568] uppercase tracking-[0.04em]">
+                      Store owner
+                    </Label>
+                    <select
+                      id="storeOwnerId"
+                      {...register("storeOwnerId")}
+                      className="h-10 w-full rounded-md border border-[#D1DDE8] bg-white px-3 text-sm text-[#1A3A5C]"
+                    >
+                      {ownerOptions.map((o) => (
+                        <option key={o.id} value={o.id}>{o.name} ({o.email}){o.role === "admin" ? " · Community Bulletin" : ""}</option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-[#5B7D96] mt-1.5">This account manages the store and earns its share of new payments. Earnings already recorded don&apos;t move. Not listed? Make them a store owner in the Admin Panel first.</p>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <Label className="mb-1.5 text-[11px] font-semibold text-[#4A5568] uppercase tracking-[0.04em]">

@@ -83,6 +83,39 @@ export async function send2FACodeEmail({ to, name, code }: { to: string; name: s
   });
 }
 
+// These two can go to an address that isn't an account yet, so the name is escaped
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Changing the sign-in email: the code, sent to the new address */
+export async function sendEmailChangeCode({ to, name, code, minutes }: { to: string; name: string; code: string; minutes: number }) {
+  return sendEmail({
+    to,
+    subject: `Confirm your new ${BRAND_NAME} email`,
+    html: emailWrapper(`
+      <h2 style="margin:0 0 8px;color:${BRAND_COLOR};font-size:20px">Confirm your new email</h2>
+      <p style="color:#4A6B82;font-size:14px;margin:0 0 24px">Hi ${esc(name)}, enter this code in Account settings to start using this address for your account.</p>
+      <div style="background:#F4F7FB;border-radius:10px;padding:28px;text-align:center;margin:0 0 24px">
+        <span style="font-family:monospace;font-size:40px;font-weight:700;letter-spacing:0.35em;color:${BRAND_COLOR}">${code}</span>
+      </div>
+      <p style="color:#4A6B82;font-size:12px">This code expires in ${minutes} minutes. If you didn't ask for this, you can ignore this email and nothing will change.</p>
+    `),
+  });
+}
+
+/** The sign-in email was changed: told to the old address */
+export async function sendEmailChangedNotice({ to, name, newEmail }: { to: string; name: string; newEmail: string }) {
+  return sendEmail({
+    to,
+    subject: `Your ${BRAND_NAME} email was changed`,
+    html: emailWrapper(`
+      <h2 style="margin:0 0 8px;color:${BRAND_COLOR};font-size:20px">Your email was changed</h2>
+      <p style="color:#4A6B82;font-size:14px;margin:0 0 16px">Hi ${esc(name)}, your account now uses <strong>${esc(newEmail)}</strong>. Sign in with that address from now on. We won't send account emails here anymore.</p>
+      <p style="color:#4A6B82;font-size:14px;margin:0 0 16px"><strong>Wasn't you?</strong> Contact us right away and we'll help you get your account back.</p>
+      ${primaryButton(`${APP_URL}/contact`, "Contact us")}
+    `),
+  });
+}
+
 // ─── Ad Emails ───────────────────────────────────────────────────────────────
 
 export async function sendAdSubmittedEmail({

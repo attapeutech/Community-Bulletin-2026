@@ -27,7 +27,7 @@ export async function PATCH(
     }
 
     // Unpaid+approved is an inconsistent test state — reset to pending instead of cancelling
-    const newStatus = ad.paymentStatus !== "paid" ? "pending" : "cancelled";
+    const newStatus = ad.paymentStatus === "paid" || ad.paymentStatus === "free" ? "cancelled" : "pending";
 
     await db.update(ads)
       .set({ status: newStatus, endedAt: new Date(), updatedAt: new Date() })

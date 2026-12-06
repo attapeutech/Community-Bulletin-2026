@@ -1,3 +1,4 @@
+import { clearedAd } from "@/lib/ad-filters";
 import type { MetadataRoute } from "next";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -32,7 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .innerJoin(locations, eq(ads.locationId, locations.id))
     .where(and(
       eq(ads.status, "approved"),
-      eq(ads.paymentStatus, "paid"),
+      clearedAd,
       eq(ads.isTest, false),
       lte(ads.startedAt, now),
       gte(ads.endedAt, now),

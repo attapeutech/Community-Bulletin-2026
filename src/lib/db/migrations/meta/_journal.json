@@ -246,6 +246,13 @@
       "when": 1795723806223,
       "tag": "0034_offline_store_paid",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796583670906,
+      "tag": "0035_free_owner_ads",
+      "breakpoints": true
     }
   ]
 }

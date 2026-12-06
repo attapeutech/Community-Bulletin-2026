@@ -55,5 +55,5 @@ export function swapColumns(input: z.infer<typeof swapContentSchema>) {
 
 /** A paid, approved, real ad that hasn't ended can be swapped */
 export function canSwap(ad: { status: string; paymentStatus: string; isTest: boolean; demoId: string | null; endedAt: Date | string }, now = new Date()) {
-  return ad.status === "approved" && ad.paymentStatus === "paid" && !ad.isTest && !ad.demoId && new Date(ad.endedAt) > now;
+  return ad.status === "approved" && (ad.paymentStatus === "paid" || ad.paymentStatus === "free") && !ad.isTest && !ad.demoId && new Date(ad.endedAt) > now;
 }

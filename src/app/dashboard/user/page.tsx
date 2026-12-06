@@ -24,6 +24,7 @@ const PAY_STYLES: Record<string, { bg: string; color: string; label: string }> =
   refunded:      { bg: "#e0e7ff", color: "#3730a3", label: "Refunded" },
   refund_pending:{ bg: "#fef9c3", color: "#854d0e", label: "Refund Pending" },
   failed:        { bg: "#fee2e2", color: "#991b1b", label: "Failed" },
+  free:          { bg: "#e0f2fe", color: "#075985", label: "Free · store owner" },
 };
 
 function Badge({ bg, color, label }: { bg: string; color: string; label: string }) {
@@ -259,8 +260,9 @@ export default async function UserDashboard() {
                       <div style={{ fontSize: 11, color: "var(--cb-ink-2)", marginTop: 1 }}>
                         {ad.status === "approved" ? "Runs" : "Ran"}{" "}
                         {new Date(ad.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                        {" – "}
-                        {new Date(ad.endedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                        {ad.status === "approved" && ad.paymentStatus === "free"
+                          ? " on, while the screen has open spots"
+                          : <>{" – "}{new Date(ad.endedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</>}
                       </div>
                     )}
                     <div style={{ fontSize: 11, color: "var(--cb-ink-3)", marginTop: 2 }}>

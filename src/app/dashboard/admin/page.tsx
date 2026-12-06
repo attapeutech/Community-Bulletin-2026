@@ -94,8 +94,8 @@ export default async function AdminDashboard() {
       qrScanCount: ads.qrScanCount,
       directionsClickCount: ads.directionsClickCount,
       callClickCount: ads.callClickCount,
-      user: { id: users.id, name: users.name, email: users.email, phone: users.defaultPhone },
-      location: { id: locations.id, storeName: locations.storeName, storeNumber: locations.storeNumber, slug: locations.slug },
+      user: { id: users.id, name: users.name, email: users.email, phone: users.defaultPhone, role: users.role },
+      location: { id: locations.id, storeName: locations.storeName, storeNumber: locations.storeNumber, slug: locations.slug, storeOwnerId: locations.storeOwnerId },
     })
     .from(ads)
     .innerJoin(users, eq(ads.userId, users.id))

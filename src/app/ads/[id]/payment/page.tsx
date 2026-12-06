@@ -208,6 +208,22 @@ export default function PaymentPage() {
     );
   }
 
+  // ─── Store owner's free ad ────────────────────────────────────────────────────
+  if (ad.paymentStatus === "free") {
+    return (
+      <div style={{ minHeight: "100vh", background: "#F4F7FB", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+        <div style={{ background: "#fff", borderRadius: 16, border: "1px solid #D8E4EE", padding: 48, maxWidth: 480, textAlign: "center" }}>
+          <div style={{ fontSize: 40, marginBottom: 12 }}>✅</div>
+          <h2 style={{ fontFamily: "Georgia,serif", fontSize: 20, color: ACCENT, marginBottom: 8 }}>Nothing to pay</h2>
+          <p style={{ color: "#4A6B82", fontSize: 14, marginBottom: 24 }}>This ad is free because you own the store.</p>
+          <a href="/dashboard/user" style={{ display: "inline-block", background: ACCENT, color: "#fff", padding: "10px 24px", borderRadius: 8, textDecoration: "none", fontSize: 14, fontWeight: 600 }}>
+            View My Ads
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   // ─── Payment form ─────────────────────────────────────────────────────────────
   const lines = payLines(ad);
   // Ad price plus each store's sales tax: what Stripe will charge

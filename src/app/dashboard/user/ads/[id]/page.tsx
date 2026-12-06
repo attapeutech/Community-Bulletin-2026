@@ -24,6 +24,7 @@ const PAY_COLORS: Record<string, { bg: string; color: string; label: string }> =
   refunded:      { bg: "#e0e7ff", color: "#3730a3", label: "Refunded" },
   refund_pending:{ bg: "#fef9c3", color: "#854d0e", label: "Refund Pending" },
   failed:        { bg: "#fee2e2", color: "#991b1b", label: "Payment Failed" },
+  free:          { bg: "#e0f2fe", color: "#075985", label: "Free · store owner" },
 };
 
 function Badge({ bg, color, label }: { bg: string; color: string; label: string }) {
@@ -199,7 +200,7 @@ export default async function AdDetailPage({
           </Link>
         )}
         {/* Share the ad's public page while it's live */}
-        {ad.status === "approved" && ad.paymentStatus === "paid" && (
+        {ad.status === "approved" && (ad.paymentStatus === "paid" || ad.paymentStatus === "free") && (
           <ShareButton adId={ad.id} title={ad.title} text={`At ${location.storeName}`} />
         )}
         {ad.isTest ? (role === "admin" && <DeleteTestAdButton adId={ad.id} />) : <AdActions
@@ -239,7 +240,9 @@ export default async function AdDetailPage({
         <Row
           label="Run dates"
           value={
-            ad.status === "approved"
+            ad.status === "approved" && ad.paymentStatus === "free"
+              ? `Since ${new Date(ad.startedAt).toLocaleDateString("en-US", { dateStyle: "long" })}. Keeps running while the store's screen has open spots; paying advertisers come first.`
+              : ad.status === "approved"
               ? `${new Date(ad.startedAt).toLocaleDateString("en-US", { dateStyle: "long" })} – ${new Date(ad.endedAt).toLocaleDateString("en-US", { dateStyle: "long" })}`
               : "Set upon approval"
           }

@@ -52,10 +52,9 @@
 - **People can change their own email** (PR #180, no migration): Account → Change email. See "Changing your email" below.
 - **A new store's TV assigns and names itself** (PR #181, migration `0036_auto_assign_screens` applied, deployed). See "Remote screen setup".
 - **Store owner picker** (admins): All Locations → Manage → Edit Location → Store owner. Lists store-owner and admin accounts. The new owner earns on new payments only; recorded earnings don't move.
-- **Crossroads 76** (#Store-8, 5200 172nd St NE, Arlington, 9.3% tax, 50% share) is the store first added as **76 Gas Station**. The owner had applied more than once, which left duplicate stores; the extras were deleted and this one is under the account they use. Its screen address is still `/display/76-gas-station-kTugzK`, so don't change the TV. The owner's "Poster ad" is live and free.
+- **Crossroads 76** (#Store-8, 5200 172nd St NE, Arlington, 9.3% tax, 50% share) is the store first added as **76 Gas Station**. The owner had applied more than once, which left duplicate stores; the extras were deleted and this one is under the account they use. Its screen address is still `/display/76-gas-station-kTugzK`, so don't change the TV. The owner's "Poster ad" is live and free. Its TV is assigned as "Crossroads 76 TV" (`3cd56d76…`), and views are counting (checked 2026-12-06).
 - **Fix:** denial emails no longer promise a "$0.00 refund" for ads that were never paid.
 - **Still open** (the 2026-11-26 list below also applies)
-  - **Crossroads 76's ad views aren't counting:** the wrong screen is assigned. "76 Gas Station TV" (`086f199a…`, 38 check-ins, offline) is on the same network as a signed-in computer. The likely TV is `3cd56d76…` (online, nobody signed in, about 1,350 check-ins). In Admin → Screens, set the first to Not assigned and click **This is the Crossroads 76 TV** on the second. It can't assign itself while the other was seen in the last 7 days.
   - **Shell:** someone is signed in on the browser assigned as its TV. If it is the TV, sign out there.
   - **M&M Mart TV:** last seen 2026-11-29, so it may be off or offline.
   - **Store ownership:** Fast Eddies, SAS Food Mart, M&M Mart, New Berry and Shell (#Store-7, Everett, 25%) were still under admin accounts when last checked. Move any partner stores with the new picker.

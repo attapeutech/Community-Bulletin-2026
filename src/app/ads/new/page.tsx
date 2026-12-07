@@ -28,6 +28,9 @@ type Location = {
   postalCode: { code: string };
 };
 
+type Contact = { phone?: string | null; address?: string | null; website?: string | null };
+type StoreOwner = Contact & { id: string; name: string; email: string; left: number; storeId: string };
+
 type Step = 1 | 2 | 3 | 4;
 
 /** "~500 shoppers a day · $28.57 per 1,000 shoppers" (store-reported traffic) */
@@ -307,7 +310,20 @@ export default function NewAdPage() {
   useEffect(() => {
     fetch("/api/ads/free-stores").then(r => r.json()).then(j => { if (j.success) setFreeSpots(j.data); }).catch(() => {});
   }, []);
-  const isFreeStore = (l: Location) => multiStore && (freeSpots[l.id] ?? 0) > 0;
+  // Admin, one store picked: can post the ad for that store's owner (their account, free, then review)
+  const [storeOwner, setStoreOwner] = useState<StoreOwner | null>(null);
+  const [forOwnerOf, setForOwnerOf] = useState<string | null>(null);   // the store it was ticked for
+  const onlyStoreId = isAdmin && multiStore && picked.length === 1 ? picked[0].id : null;
+  useEffect(() => {
+    setStoreOwner(null);
+    if (!onlyStoreId) return;
+    let current = true;
+    fetch(`/api/admin/locations/${onlyStoreId}/owner`).then(r => r.json())
+      .then(j => { if (current && j.success && j.data) setStoreOwner({ ...j.data, storeId: onlyStoreId }); }).catch(() => {});
+    return () => { current = false; };
+  }, [onlyStoreId]);
+  const forOwner = storeOwner && storeOwner.left > 0 && storeOwner.storeId === onlyStoreId && forOwnerOf === onlyStoreId ? storeOwner : null;
+  const isFreeStore = (l: Location) => multiStore && (forOwner?.storeId === l.id || (freeSpots[l.id] ?? 0) > 0);
   const payable = picked.filter((l) => !isFreeStore(l));
   const allFree = picked.length > 0 && payable.length === 0;
   const totalCents = payable.reduce((sum, l) => sum + l.pricePerRunCents, 0);
@@ -348,6 +364,19 @@ export default function NewAdPage() {
   // Our QR code on the screen; off when their own flyer already has a QR code
   const [showQr, setShowQr] = useState(true);
 
+  // Posting for the owner: their saved contact details instead of the admin's (anything typed in stays)
+  const myContact = useRef<Contact>({});
+  const filledContact = useRef<Contact>({});
+  useEffect(() => {
+    const from = filledContact.current, to: Contact = forOwner ?? myContact.current;
+    if (from === to) return;
+    const swap = (was?: string | null, now?: string | null) => (v: string) => (v === (was ?? "") ? now ?? "" : v);
+    setContactPhone(swap(from.phone, to.phone));
+    setContactAddress(swap(from.address, to.address));
+    setContactWebsite(swap(from.website, to.website));
+    filledContact.current = to;
+  }, [forOwner]);
+
   // Pre-fill contact info from user profile (not on a demo ad: that's the prospect's business, not the admin's;
   // not on a swap: it starts from the running ad's details)
   useEffect(() => {
@@ -360,6 +389,7 @@ export default function NewAdPage() {
           if (j.data.phone)   setContactPhone(j.data.phone);
           if (j.data.address) setContactAddress(j.data.address);
           if (j.data.website) setContactWebsite(j.data.website);
+          myContact.current = filledContact.current = { phone: j.data.phone, address: j.data.address, website: j.data.website };
         }
         if (j.success) setIsAdmin(j.data.role === "admin");
       })
@@ -568,6 +598,7 @@ export default function NewAdPage() {
           showQr,
           isTest: asTest || undefined,
           demoId: demo?.id,
+          forOwnerId: forOwner?.id,
         }),
       });
       const json = await res.json();
@@ -576,6 +607,8 @@ export default function NewAdPage() {
       // a test ad skips payment: open the store's preview screen on it
       router.push(swapping ? "/dashboard/user" : demo ? `/dashboard/sales/${demo.leadId}#demos` : asTest
         ? `/display/${selectedLocation.slug}?preview=brand&ad=${json.data.id}`
+        // Posted for the store owner: on to Review Ads to approve it
+        : forOwner ? "/dashboard/approver"
         // A store owner's free ad has nothing to pay: back to My Ads, where it's waiting for review
         : json.data.payAdId ? `/ads/${json.data.payAdId}/payment` : "/dashboard/user?sent=free");
     } catch (e: any) {
@@ -707,7 +740,7 @@ export default function NewAdPage() {
             ? `${selectedLocation?.storeName ?? ""} · Shown only on this demo's private link, never on the store TV. No payment.`
             : swapping
             ? `${selectedLocation?.storeName ?? ""} · Replace your running ad with a new one for the same business, e.g. the next car for sale. No payment; your current ad keeps running until the new one is approved.`
-            : <>{allFree ? "Free at your own store" : selectedLocation ? `${formatPrice((payable[0] ?? selectedLocation).pricePerRunCents)} + tax / 4 weeks` : "Priced per store · 4 weeks"} · Displayed on in-store screens at your chosen location.</>}
+            : <>{forOwner ? "Free for the store's owner" : allFree ? "Free at your own store" : selectedLocation ? `${formatPrice((payable[0] ?? selectedLocation).pricePerRunCents)} + tax / 4 weeks` : "Priced per store · 4 weeks"} · Displayed on in-store screens at your chosen location.</>}
           {/* Where the store is (one store picked): tap to open the map */}
           {selectedLocation && picked.length === 1 && (() => {
             const place = [selectedLocation.addressLine1?.trim(), selectedLocation.city?.name, [selectedLocation.state?.code, selectedLocation.postalCode?.code].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -843,7 +876,7 @@ export default function NewAdPage() {
                           )}
                         </span>
                         {isFreeStore(loc) ? (
-                          <span style={{ fontWeight: 700, color: "#166534", whiteSpace: "nowrap" }}>Free<span style={{ fontWeight: 400, fontSize: 12, color: "#4A6B82" }}> · your store</span></span>
+                          <span style={{ fontWeight: 700, color: "#166534", whiteSpace: "nowrap" }}>Free<span style={{ fontWeight: 400, fontSize: 12, color: "#4A6B82" }}> · {forOwner?.storeId === loc.id ? "for the owner" : "your store"}</span></span>
                         ) : (
                           <span style={{ fontWeight: 700, color: "#E8563A", whiteSpace: "nowrap" }}>{formatPrice(loc.pricePerRunCents)}<span style={{ fontWeight: 400, fontSize: 12, color: "#4A6B82" }}> + tax / 4 weeks</span></span>
                         )}
@@ -892,6 +925,24 @@ export default function NewAdPage() {
               )}
 
               {/* Only when the picked store isn't in the list on screen (e.g. while searching for another) */}
+              {storeOwner && storeOwner.storeId === onlyStoreId && (
+                <label style={{ display: "flex", gap: 10, alignItems: "flex-start", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 8, padding: "12px 14px", marginTop: 12, fontSize: 13, color: "#1A3A5C", cursor: storeOwner.left > 0 ? "pointer" : "default", lineHeight: 1.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={!!forOwner}
+                    disabled={storeOwner.left === 0}
+                    onChange={e => { setForOwnerOf(e.target.checked ? onlyStoreId : null); if (e.target.checked) setAsTest(false); }}
+                    style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0, accentColor: "#166534" }}
+                  />
+                  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                    <strong>Post for the store owner</strong> (admins only): {storeOwner.name}, {storeOwner.email}.{" "}
+                    {storeOwner.left > 0
+                      ? <>The ad goes in their account with no payment. You then approve it in Review Ads.</>
+                      : <>They&apos;re using all {MAX_FREE_ADS_PER_STORE} free ads at this store. End one first.</>}
+                  </span>
+                </label>
+              )}
+
               {!multiStore && selectedLocation && !shownLocations.some(l => l.id === selectedLocation.id) && (
                 <div style={{ background: "#F0F7FF", border: "1px solid #4A90C4", borderRadius: 8, padding: "12px 16px", marginTop: 16 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: "#1A3A5C" }}>Selected: {selectedLocation.storeName}</div>
@@ -1097,6 +1148,8 @@ export default function NewAdPage() {
                   ? <>Confirm the demo ad. No payment: it shows only on this demo&apos;s private link.</>
                   : swapping
                   ? <>Confirm the new version. We&apos;ll review it; once approved it replaces your current ad. No payment.</>
+                  : forOwner
+                  ? <>Confirm the ad. It goes in <strong>{forOwner.name}</strong>&apos;s account with no payment. Next, approve it in Review Ads.</>
                   : allFree
                   ? <>Confirm your ad details. It&apos;s free at your own store, so there&apos;s no payment. We&apos;ll review it before it goes live.</>
                   : <>Confirm your ad details. Payment of <strong>{formatPrice(totalCents + taxTotalCents)}</strong>{taxTotalCents > 0 ? " (with sales tax)" : ""}{payable.length > 1 ? ` for ${payable.length} stores` : ""} is collected on the next step.</>}
@@ -1130,8 +1183,9 @@ export default function NewAdPage() {
                     <div><span style={{ color: "#4A6B82" }}>Runs:</span> from approval until <strong>{new Date(swapping.endedAt).toLocaleDateString("en-US", { dateStyle: "medium" })}</strong> (same end date) · no payment</div>
                   ) : allFree ? (
                     <>
-                      <div><span style={{ color: "#4A6B82" }}>Price:</span> <strong style={{ color: "#166534" }}>Free</strong> · your own store</div>
-                      <div><span style={{ color: "#4A6B82" }}>Runs:</span> from approval, while your screen has open spots. Paying advertisers come first.</div>
+                      {forOwner && <div style={{ overflowWrap: "anywhere" }}><span style={{ color: "#4A6B82" }}>Posted for:</span> <strong>{forOwner.name}</strong> · {forOwner.email}</div>}
+                      <div><span style={{ color: "#4A6B82" }}>Price:</span> <strong style={{ color: "#166534" }}>Free</strong> · {forOwner ? "the owner's store" : "your own store"}</div>
+                      <div><span style={{ color: "#4A6B82" }}>Runs:</span> from approval, while {forOwner ? "the" : "your"} screen has open spots. Paying advertisers come first.</div>
                     </>
                   ) : (
                     <>
@@ -1165,7 +1219,7 @@ export default function NewAdPage() {
                 </div>
               </div>
 
-              {isAdmin && !demo && !swapping && (
+              {isAdmin && !demo && !swapping && !forOwner && (
                 <label style={{ display: "flex", gap: 10, alignItems: "flex-start", background: "#F0F7FF", border: "1px solid #C9DFF2", borderRadius: 8, padding: "12px 14px", marginBottom: 12, fontSize: 13, color: "#1A3A5C", cursor: "pointer", lineHeight: 1.5 }}>
                   <input
                     type="checkbox"
@@ -1225,7 +1279,7 @@ export default function NewAdPage() {
               {selectedLocation
                 ? picked.length > 1
                   ? <>Showing at <strong style={{ color: ACCENT }}>{picked.length} stores</strong> · {allFree ? "free" : `${formatPrice(totalCents)} + tax / 4 weeks`}</>
-                  : <>Showing at <strong style={{ color: ACCENT }}>{selectedLocation.storeName}</strong> · {allFree ? "free, your own store" : `${formatPrice(selectedLocation.pricePerRunCents)} + tax / 4 weeks`}</>
+                  : <>Showing at <strong style={{ color: ACCENT }}>{selectedLocation.storeName}</strong> · {forOwner ? "free, for the owner" : allFree ? "free, your own store" : `${formatPrice(selectedLocation.pricePerRunCents)} + tax / 4 weeks`}</>
                 : "Choose a store to see where your ad will run."}
             </div>
             {step < 3 && <ImageSizeGuide show={step === 1 ? "both" : design} />}

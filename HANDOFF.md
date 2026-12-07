@@ -44,16 +44,20 @@
 - **Store owners post without paying** (PR #179, no migration). At their own store, an owner's ad skips Stripe and goes straight to review, up to the same 3 per store. Renewals there are free too.
   - Post a New Ad asks `/api/ads/free-stores` which stores are free. `POST /api/ads` decides again on the server and returns `payAdId`, the ad to pay for (null if none). In a mixed order, only the other stores are paid for.
   - Reviewers get a notification (`notifyFreeAdToReview`) and approve these in **Review Ads**. Approve free is still there for ads posted as unpaid.
+- **Admins can post for a store's owner** (PR #182, no migration): on Post a New Ad, pick one store and tick **Post for the store owner**, then approve the ad in Review Ads. The ad is in the owner's account, free, and counts toward their 3.
+  - `POST /api/ads` with `forOwnerId` (admins only; one store; not test or demo ads). The box's details come from `/api/admin/locations/[id]/owner`, and the form uses the owner's saved contact details, not the admin's.
+  - It isn't offered for stores under an admin account. An ad can't be moved to another account after it's posted.
+  - **Test ads never show on a store's TV**, only on the preview link (`?preview=brand`), so don't use one for a real ad.
 - **Best image size on Post a New Ad** (PR #178, no migration): 1920 × 1080 for a flyer or design, 1080 × 1350 for the Sale template photo (`ImageSizeGuide` in `src/app/ads/new/page.tsx`). Also on the Help page.
 - **People can change their own email** (PR #180, no migration): Account → Change email. See "Changing your email" below.
 - **A new store's TV assigns and names itself** (PR #181, migration `0036_auto_assign_screens` applied, deployed). See "Remote screen setup".
 - **Store owner picker** (admins): All Locations → Manage → Edit Location → Store owner. Lists store-owner and admin accounts. The new owner earns on new payments only; recorded earnings don't move.
-- **76 Gas Station** (#Store-8, Arlington, 9.3% tax, 50% share) was moved to a store-owner account. It has no live ads: its only one is an unpaid, pending "Poster ad" from the owner of **Crossroads market76** (a separate store, where they have an approved free ad).
+- **Crossroads 76** (#Store-8, 5200 172nd St NE, Arlington, 9.3% tax, 50% share) is the store first added as **76 Gas Station**. The owner had applied more than once, which left duplicate stores; the extras were deleted and this one is under the account they use. Its screen address is still `/display/76-gas-station-kTugzK`, so don't change the TV. The owner's "Poster ad" is live and free.
 - **Fix:** denial emails no longer promise a "$0.00 refund" for ads that were never paid.
 - **Still open** (the 2026-11-26 list below also applies)
-  - **76's TV isn't the screen assigned to it.** When checked after the deploy, the assigned screen (`086f199a…`) was offline, had only 35 check-ins, and was on the same network as a signed-in computer. The likely TV is `3cd56d76…` (online, nobody signed in, steady since 2026-12-06). Assign that one and set the other to Not assigned. Until then 76's views don't count, and the TV can't assign itself while the other was seen in the last 7 days.
-  - **76's unpaid "Poster ad":** ask the Crossroads owner whether it's a leftover before removing it.
-  - **M&M Mart TV:** last seen 2026-11-30, so it may be off or offline.
+  - **Crossroads 76's ad views aren't counting:** the wrong screen is assigned. "76 Gas Station TV" (`086f199a…`, 38 check-ins, offline) is on the same network as a signed-in computer. The likely TV is `3cd56d76…` (online, nobody signed in, about 1,350 check-ins). In Admin → Screens, set the first to Not assigned and click **This is the Crossroads 76 TV** on the second. It can't assign itself while the other was seen in the last 7 days.
+  - **Shell:** someone is signed in on the browser assigned as its TV. If it is the TV, sign out there.
+  - **M&M Mart TV:** last seen 2026-11-29, so it may be off or offline.
   - **Store ownership:** Fast Eddies, SAS Food Mart, M&M Mart, New Berry and Shell (#Store-7, Everett, 25%) were still under admin accounts when last checked. Move any partner stores with the new picker.
   - **Stripe EIN:** not confirmed as done; the payout pause date was 2026-11-27.
   - **CPA:** also ask how to treat free ads given to store partners.

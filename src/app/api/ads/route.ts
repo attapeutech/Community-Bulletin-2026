@@ -4,7 +4,7 @@ import { db } from "@/lib/db/client";
 import { adOrders, ads, demos, locations, users } from "@/lib/db/schema";
 import { requireAuth } from "@/lib/auth/session";
 import { eq, and, gt, inArray } from "drizzle-orm";
-import { AD_DURATION_DAYS } from "@/types";
+import { AD_DURATION_DAYS, MAX_FREE_ADS_PER_STORE } from "@/types";
 import { addDays } from "date-fns";
 import { freeAdSpots } from "@/lib/free-ads";
 import { notifyFreeAdToReview } from "@/lib/notifications";
@@ -32,6 +32,8 @@ const createAdSchema = z.object({
   isTest: z.boolean().optional(),
   // Admin only: a sales demo ad (a test ad shown only on that demo's private link)
   demoId: z.string().uuid().optional(),
+  // Admin only: post for the store's owner. The ad is theirs, free, and waits for review like one they posted
+  forOwnerId: z.string().uuid().optional(),
   // Built-in template drawn by the screen (the image is then the template's photo)
   template: z.enum(AD_TEMPLATES).optional(),
   templateData: z.unknown().optional(),
@@ -41,12 +43,21 @@ const createAdSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth();
-    const userId = (session.user as any).id as string;
+    let userId = (session.user as any).id as string;   // whose ad it is
 
     const body = await req.json();
     const data = createAdSchema.parse(body);
     if ((data.isTest || data.demoId) && (session.user as any).role !== "admin") {
       return NextResponse.json({ success: false, error: "Only admins can post test ads" }, { status: 403 });
+    }
+    if (data.forOwnerId) {
+      if ((session.user as any).role !== "admin") {
+        return NextResponse.json({ success: false, error: "Only admins can post for a store owner" }, { status: 403 });
+      }
+      if (data.isTest || data.demoId || (data.locationIds && data.locationIds.length > 1)) {
+        return NextResponse.json({ success: false, error: "An ad for a store owner goes to one store, and can't be a test or demo ad" }, { status: 422 });
+      }
+      userId = data.forOwnerId;
     }
     // Demo ad: the demo must still be open, and the ad goes on the demo's store until its link expires
     let demo: { id: string; locationId: string; expiresAt: Date } | null = null;
@@ -92,6 +103,17 @@ export async function POST(req: NextRequest) {
     const slugOf = new Map(found.map((l) => [l.id, l.slug]));
     // A store owner's ad at their own store skips payment, while they have free ads left there
     const freeSpots = data.isTest ? new Map<string, number>() : await freeAdSpots(userId);
+    if (data.forOwnerId) {
+      const left = freeSpots.get(data.locationId);
+      if (!left) {
+        return NextResponse.json({
+          success: false,
+          error: left === 0
+            ? `The owner is using all ${MAX_FREE_ADS_PER_STORE} free ads at this store. End one first.`
+            : "That person isn't this store's owner anymore. Refresh the page and try again.",
+        }, { status: 409 });
+      }
+    }
 
     const now = new Date();
     const [order] = storeIds.length > 1
@@ -135,12 +157,12 @@ export async function POST(req: NextRequest) {
     const ad = created[0];
 
     // Sync contact info back to user profile as defaults for next submission
-    // (not from a demo ad: those are the prospect's details, not the admin's)
+    // (not from a demo ad or one posted for a store owner: those aren't the admin's details)
     const contactUpdate: Record<string, string | null> = {};
     if (data.contactPhone   !== undefined) contactUpdate.defaultPhone   = data.contactPhone   || null;
     if (data.contactAddress !== undefined) contactUpdate.defaultAddress = data.contactAddress || null;
     if (data.contactWebsite !== undefined) contactUpdate.defaultWebsite = data.contactWebsite || null;
-    if (!demo && Object.keys(contactUpdate).length > 0) {
+    if (!demo && !data.forOwnerId && Object.keys(contactUpdate).length > 0) {
       await db.update(users).set(contactUpdate).where(eq(users.id, userId)).catch(console.error);
     }
 

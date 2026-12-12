@@ -166,6 +166,8 @@ export default function DisplayPage() {
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    // The screen's code is running: stops the layout's one-minute self-reload
+    (window as Window & { __cbDisplayReady?: boolean }).__cbDisplayReady = true;
     setCanFullscreen(fullscreenSupported());
     setStandalone(runningStandalone());
     enterFullscreen();

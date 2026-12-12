@@ -29,6 +29,7 @@ const PUBLIC_ROUTES = [
   "/apple-icon.png",
   "/brand",              // logo files (headers for logged-out visitors, email headers)
   "/display.webmanifest", // home-screen settings for display screens
+  "/screen-setup.ps1",    // store TV computer setup script (downloaded by the copy-paste command on each store's page)
 ];
 
 export async function proxy(request: NextRequest) {

@@ -3,7 +3,8 @@
 
   Run once on the store's TV computer, signed in as the account the TV uses.
   It makes Chrome open the store's screen in full screen (kiosk mode) every
-  time Windows starts, and keeps the screen from sleeping.
+  time Windows starts, keeps the screen from sleeping, switches off Windows
+  set-up reminders and tips, and checks that Windows signs in by itself.
 
   Easiest: copy the ready-made command from the store's page in the dashboard
   (Locations > the store > "Full screen on the store's Windows computer") and
@@ -59,6 +60,18 @@ $Policies = @{
   AutofillCreditCardEnabled  = 0
 }
 
+# Windows screens that would cover the TV after sign-in or an update, for this
+# Windows account. The same switches as Settings > System > Notifications >
+# Additional settings, plus Windows pop-up notifications.
+$CDM = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+$WindowsNags = @(
+  @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'; Name = 'ScoobeSystemSettingEnabled' }  # "You're almost done setting up your PC"
+  @{ Path = $CDM; Name = 'SubscribedContent-310093Enabled' }  # welcome experience after updates and sign-in
+  @{ Path = $CDM; Name = 'SubscribedContent-338389Enabled' }  # tips and suggestions
+  @{ Path = $CDM; Name = 'SoftLandingEnabled' }               # tips about Windows features
+  @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'; Name = 'ToastEnabled' }  # pop-up notifications
+)
+
 # ---------------------------------------------------------------- uninstall
 if ($Uninstall) {
   Write-Host "`nRemoving Community Bulletin screen setup..."
@@ -75,7 +88,11 @@ if ($Uninstall) {
     }
   }
   Ok 'Chrome settings returned to normal (where allowed)'
-  Say 'Sleep settings were left as they are. Change them in Settings > System > Power if needed.'
+  foreach ($n in $WindowsNags) {
+    try { Remove-ItemProperty -Path $n.Path -Name $n.Name -ErrorAction Stop } catch {}
+  }
+  Ok 'Windows tips, set-up reminders and notifications back to normal'
+  Say 'Sleep and sign-in settings were left as they are. Change them in Settings > System > Power if needed.'
   exit 0
 }
 
@@ -197,12 +214,47 @@ try {
   & powercfg /change monitor-timeout-ac 0  | Out-Null
   & powercfg /change standby-timeout-ac 0  | Out-Null
   & powercfg /change hibernate-timeout-ac 0 | Out-Null
+  # Don't ask for the password when the screen wakes up
+  & powercfg /setacvalueindex SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 | Out-Null
+  & powercfg /setactive SCHEME_CURRENT | Out-Null
   Ok 'Screen and computer set to never sleep (when plugged in)'
 } catch {
   Warn 'Could not change sleep settings. Set them to "Never" in Settings > System > Power.'
 }
 
-# ---------------------------------------------------------------- 5. nightly restart (optional)
+# ---------------------------------------------------------------- 5. Windows reminders and tips
+try {
+  foreach ($n in $WindowsNags) {
+    if (-not (Test-Path $n.Path)) { New-Item -Path $n.Path -Force | Out-Null }
+    New-ItemProperty -Path $n.Path -Name $n.Name -Value 0 -PropertyType DWord -Force | Out-Null
+  }
+  Ok 'Windows "finish setting up your PC" reminders, tips and notifications switched off'
+} catch {
+  Warn 'Could not switch off Windows reminders. In Settings > System > Notifications, turn off'
+  Warn 'notifications, and under Additional settings untick all three boxes.'
+}
+
+# ---------------------------------------------------------------- 6. signs in by itself?
+# After a restart the screen only opens once Windows is signed in. Windows signs
+# in by itself when automatic sign-in is on (netplwiz or Sysinternals Autologon
+# set AutoAdminLogon), or when this is the only account and it has no password.
+$winlogon = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -ErrorAction SilentlyContinue
+$autoOn   = $winlogon -and "$($winlogon.AutoAdminLogon)" -eq '1'
+$autoUser = if ($winlogon) { "$($winlogon.DefaultUserName)" } else { '' }
+if ($autoOn -and $autoUser -and $autoUser -ne $env:USERNAME) {
+  Warn "Windows signs in by itself as '$autoUser', not '$env:USERNAME' (the account this was set up for)."
+  Warn 'The screen won''t open after a restart. Run this again signed in as that account, or change automatic sign-in.'
+} elseif ($autoOn) {
+  Ok 'Windows signs in by itself after a restart'
+} else {
+  Warn 'Automatic sign-in is off. Unless this account has no password, Windows will stop at the'
+  Warn 'sign-in screen after a restart, and the screen only opens once someone signs in.'
+  Warn 'To fix: Settings > Accounts > Sign-in options, turn off "only allow Windows Hello sign-in";'
+  Warn 'then Win+R, netplwiz, untick "Users must enter a user name and password", and enter the password.'
+  Warn '(Or use Microsoft''s free Sysinternals Autologon tool.) Then restart to check.'
+}
+
+# ---------------------------------------------------------------- 7. nightly restart (optional)
 if ($NightlyRestart) {
   $action  = New-ScheduledTaskAction -Execute 'shutdown.exe' -Argument '/r /f /t 60 /c "Community Bulletin nightly restart"'
   $trigger = New-ScheduledTaskTrigger -Daily -At $NightlyRestart
@@ -215,7 +267,7 @@ if ($NightlyRestart) {
   }
 }
 
-# ---------------------------------------------------------------- 6. start now (optional)
+# ---------------------------------------------------------------- 8. start now (optional)
 if ($StartNow) {
   Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep -Seconds 2
@@ -225,8 +277,6 @@ if ($StartNow) {
 
 Write-Host ''
 Write-Host 'Done.' -ForegroundColor Green
-Say 'Make sure this computer signs in to Windows by itself after a restart,'
-Say 'otherwise the screen will wait at the sign-in page.'
 if (-not $StartNow) { Say 'Restart the computer to check that the screen opens in full screen.' }
 Say 'To leave full screen while remoted in, press Alt+F4.'
 Write-Host ''

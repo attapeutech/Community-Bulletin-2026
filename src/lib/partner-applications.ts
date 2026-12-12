@@ -61,9 +61,18 @@ export async function latestApplicationFor(userId: string) {
     .select({
       id: partnerApplications.id,
       businessName: partnerApplications.businessName,
+      contactName: partnerApplications.contactName,
+      phone: partnerApplications.phone,
+      storeType: partnerApplications.storeType,
+      addressLine1: partnerApplications.addressLine1,
+      city: partnerApplications.city,
+      state: partnerApplications.state,
+      postalCode: partnerApplications.postalCode,
+      hasScreen: partnerApplications.hasScreen,
       status: partnerApplications.status,
       declineReason: partnerApplications.declineReason,
       createdAt: partnerApplications.createdAt,
+      reviewedAt: partnerApplications.reviewedAt,
     })
     .from(partnerApplications)
     .where(eq(partnerApplications.userId, userId))

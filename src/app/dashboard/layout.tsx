@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireAuth } from "@/lib/auth/session";
+import { latestApplicationFor } from "@/lib/partner-applications";
 import Link from "next/link";
 import { SignOutButton } from "@/components/layout/SignOutButton";
 import { MobileNav } from "@/components/layout/MobileNav";
@@ -21,6 +22,9 @@ export default async function DashboardLayout({
   const role = (session.user as any).role as string;
   const user = session.user as any;
 
+  // Someone who has applied to be a store partner: the link shows their application instead
+  const applied = role === "user" && !!(await latestApplicationFor(user.id as string));
+
   const navItems = ([
     { href: "/dashboard/user",        label: "My Ads",        icon: "ads",       roles: ["user", "store_owner", "approver", "admin"] },
     { href: "/dashboard/saved",       label: "Saved",         icon: "saved",     roles: ["user", "store_owner", "approver", "admin"] },
@@ -36,7 +40,7 @@ export default async function DashboardLayout({
     { href: "/dashboard/admin/screens", label: "Screens",     icon: "screens",   roles: ["admin"] },
     { href: "/dashboard/admin/equipment", label: "Equipment", icon: "equipment", roles: ["admin"] },
     { href: "/dashboard/admin/geo",   label: "Geography",     icon: "geography", roles: ["admin"] },
-    { href: "/partners/apply",         label: "Become a Store Partner", icon: "partner", roles: ["user"] },
+    { href: "/partners/apply",         label: applied ? "My Application" : "Become a Store Partner", icon: "partner", roles: ["user"] },
     { href: "/dashboard/profile",     label: "Account",       icon: "account",   roles: ["user", "store_owner", "approver", "admin"] },
     { href: "/help",                   label: "Help & Support", icon: "help",    roles: ["user", "store_owner", "approver", "admin"] },
   ] satisfies { href: string; label: string; icon: NavIconName; roles: string[] }[])

@@ -55,6 +55,10 @@ export async function POST() {
     return NextResponse.json({ success: true, data: { url: link.url } });
   } catch (error: any) {
     console.error("[POST /api/stripe/connect/onboard]", error);
-    return NextResponse.json({ success: false, error: error?.message ?? "Could not start setup" }, { status: 500 });
+    // Stripe's own messages are written for us (e.g. "complete your platform profile"), not for store owners
+    return NextResponse.json({
+      success: false,
+      error: "Direct deposit setup isn't available right now. Please try again later, or contact us and we'll help.",
+    }, { status: 500 });
   }
 }

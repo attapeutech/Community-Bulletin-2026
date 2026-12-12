@@ -170,7 +170,7 @@ function KioskSetupCard({ slug }: { slug: string }) {
           <div className={step}><span className={num}>1.</span> On the TV computer (in person or by remote access), sign in as the Windows account the TV uses</div>
           <div className={step}><span className={num}>2.</span> Press Start, type <b>PowerShell</b>, right-click <b>Windows PowerShell</b> and choose <b>Run as administrator</b></div>
           <div className={step}><span className={num}>3.</span> Copy the command below, paste it into PowerShell (right-click pastes) and press <kbd className={kbd}>Enter</kbd>. Green [ok] lines mean it worked, and the screen goes full screen</div>
-          <div className={step}><span className={num}>4.</span> If a yellow [!] line says automatic sign-in is off, follow its steps: the screen only opens once Windows is signed in. Then restart the computer once to check the screen comes back full screen by itself</div>
+          <div className={step}><span className={num}>4.</span> If it asks for the Windows password, type it (it stays hidden) so Windows signs in by itself after a restart: the screen only opens once Windows is signed in. Press Enter if the account has no password. Then restart the computer once to check the screen comes back full screen by itself</div>
         </div>
         <div className="flex items-start gap-2">
           <code className="flex-1 min-w-0 text-[12px] font-mono text-[#1A3A5C] bg-[#F0F7FF] border border-[#D8E4EE] rounded-lg px-3 py-2 break-all block">

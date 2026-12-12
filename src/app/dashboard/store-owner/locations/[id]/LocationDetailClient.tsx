@@ -124,7 +124,7 @@ function DisplayScreenCard({ slug }: { slug: string }) {
           <div className="mt-4 flex flex-col gap-1.5 text-[12px] text-[#4A6B82]">
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">1.</span> On your TV, open a web browser (Chrome, Edge, or Firefox)</div>
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">2.</span> Navigate to the URL above, or scan the QR code with a phone and follow the link</div>
-            <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">3.</span> Press <kbd className="text-[10px] bg-[#F0F7FF] border border-[#D8E4EE] rounded px-1.5 py-0.5 font-mono">F11</kbd> for fullscreen — ads will rotate automatically</div>
+            <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">3.</span> Press <kbd className="text-[10px] bg-[#F0F7FF] border border-[#D8E4EE] rounded px-1.5 py-0.5 font-mono">F11</kbd> for fullscreen — ads will rotate automatically. F11 stays full screen when the screen updates itself; the on-screen button may not</div>
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">4.</span> Leave it on, and don&apos;t sign in on the TV. After about {`${AUTO_ASSIGN_HOURS} hours `}it&apos;s registered as this store&apos;s TV by itself, and ad views start counting</div>
           </div>
         </div>

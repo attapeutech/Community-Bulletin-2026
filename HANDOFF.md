@@ -1,4 +1,4 @@
-# Handoff: 2026-10-22 (updated 2026-12-11)
+# Handoff: 2026-10-22 (updated 2026-12-12)
 
 ## Where things stand
 
@@ -33,6 +33,21 @@
   - before this, tapping Home inside the Live Ads full-screen view loaded the site inside the iframe, where Stripe checkout can't open
 - **This computer** (the second dev machine) was synced to `main`. Its `.env.local` now uses `sslmode=verify-full`, but it still lacks the Google sign-in variables.
 
+## 2026-12-12 summary
+
+- **A new store screen is one command now** (PRs #189, #190, #191, no migration). The setup script also:
+  - switches off Windows' "You're almost done setting up your PC" screen, the welcome screen after updates, tips and pop-up notifications (for the TV's Windows account), and the password prompt when the screen wakes;
+  - switches off **OneDrive** (its "Turn On Windows Backup" pop-up isn't a Windows notification);
+  - **turns on automatic sign-in**: if it's off, it asks for the account's Windows password (hidden, checked with Windows). See "Store TV computers (kiosk setup)".
+- **Why the second Shell was black:** after its restarts Windows stopped at the **lock screen**, because automatic sign-in was off, so Chrome never started. Remote access showed black and didn't respond while it sat there. It wasn't the internet or our page.
+- **Store TV computers use local Windows accounts.** On newer Windows 11, netplwiz hides the "Users must enter a user name and password" checkbox until `DevicePasswordLessBuildVersion` is 0; the script now sets that itself.
+- **Both Shells are done:** each now signs in by itself, opens full screen after a restart, and has the latest script (checked by restarting).
+  - First Shell (`/display/shell-gas-station-at-casino-road-1FllC7`, Windows account `adses_admin`): automatic sign-in turned on by the script on 2026-12-12, the first real test of that step.
+  - Second Shell (`/display/shell-gas-station-UZ0yK3`, `adsez_admin`): automatic sign-in turned on by hand with netplwiz, then the script rerun.
+- **More screens are being installed** (2026-12-12). Record each store's screen here once it's set up.
+- **Crossroads 76:** still to be set up with the script (see 2026-12-11).
+- **Still open:** the Stripe account switch (2026-12-11) and the 2026-12-06 and 2026-11-26 lists.
+
 ## 2026-12-11 summary
 
 - **Applicants can see their application** (PR #184, no migration). After applying, a store owner sees an **application status panel** (`src/components/partners/ApplicationStatus.tsx`): sent → in review / approved / not approved (with the reason) → store and screen set up → partner agreement, plus "What you sent us".
@@ -42,8 +57,8 @@
   - A screen in page full screen no longer reloads after a deploy. It keeps playing and loads the new version when full screen ends. F11, kiosk and windowed screens reload straight away, as before.
   - **Setup script:** each store's page has a **"Full screen on the store's Windows computer"** card with a one-line command (the store's slug filled in). Pasted into PowerShell as administrator on the TV computer, it puts Chrome in kiosk mode so the screen opens full screen by itself after every restart.
   - **Self-reload:** a screen whose page code hasn't started within a minute reloads itself (an inline script in `src/app/display/layout.tsx`; the page sets `window.__cbDisplayReady`).
-- **Shell (first one, `/display/shell-gas-station-at-casino-road-1FllC7`):** set up with the script on 2026-12-11 (Windows account `adses_admin`). It stayed full screen through the next deploy. Run the command again once, to get the wait-for-internet step added later.
-- **Shell (second one, `/display/shell-gas-station-UZ0yK3`):** set up with the script (Windows account `adsez_admin`), but after a restart remote access showed only black and didn't respond, even after reconnecting. No live ads there yet. To do at the store: check what the TV shows first (ads, sign-in screen, or black), then restart, run the command from its store page again, restart once more and watch.
+- **Shell (first one, `/display/shell-gas-station-at-casino-road-1FllC7`):** set up with the script on 2026-12-11 (Windows account `adses_admin`). It stayed full screen through the next deploy. (Rerun with the latest script on 2026-12-12.)
+- **Shell (second one, `/display/shell-gas-station-UZ0yK3`):** set up with the script (Windows account `adsez_admin`), but after a restart remote access showed only black and didn't respond, even after reconnecting. No live ads there yet. (Cause found and fixed on 2026-12-12: the Windows lock screen.)
 - **Crossroads 76:** not set up with the script yet. Its owner runs ads there, so check whether staff use Chrome on that computer for anything else first. If they do, leave `-StartNow` out and restart at a quiet time.
 - **Still open**
   - **Stripe account switch:** a new Stripe account just for Community Bulletin has been created. To switch: activate it (business details, EIN, bank; public name and statement descriptor "Community Bulletin"); set up Connect the same way as before (platform; buyers purchase from you; payouts split; Stripe-hosted onboarding; Express) and complete its **platform profile**; add the payment webhook (`/api/payments/stripe/webhook`: `checkout.session.completed`, `checkout.session.async_payment_succeeded`) and the Connect webhook (`/api/payments/stripe/connect-webhook`: `account.updated`, connected accounts); then replace `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET` in Coolify and redeploy. No publishable key is used. Afterwards, test "Get paid by direct deposit" and the next paid ad. Keep the old account open: refunds for payments made through it must be done there.
@@ -662,15 +677,19 @@ Context: after two weeks of door-knocking, store owners and advertisers are inte
 
 - **Why:** a web page can't put itself in full screen; browsers only allow it after a real click or key press. Chrome's kiosk mode opens full screen with no click, so it's set up on the store's Windows TV computer instead.
 - **How:** the store's page (Locations → the store) has a **"Full screen on the store's Windows computer"** card (`KioskSetupCard` in `LocationDetailClient.tsx`). Its command downloads `public/screen-setup.ps1` (public at `/screen-setup.ps1`, listed in `src/proxy.ts`) and runs it with `-Slug <slug> -StartNow -NightlyRestart 04:00`. The address comes from `NEXT_PUBLIC_APP_URL`, so a command copied from the local site says `localhost:3000` and won't work at a store; copy it from the live site.
-- **Steps:** remote in, signed in as the Windows account the TV uses; open Windows PowerShell **as administrator**; paste the command; green `[ok]` lines mean it worked; restart once to check. The computer must sign in to Windows by itself.
+- **Steps:** remote in, signed in as the Windows account the TV uses (a local account); open Windows PowerShell **as administrator** (Start → type PowerShell → right-click → Run as administrator); paste the command; type the account's Windows password if it asks (Enter if it has none); green `[ok]` lines mean it worked; restart once to check that it goes straight to the ads.
+- **Through Chrome Remote Desktop**, Win+R and Alt+F4 can go to your own computer. Type commands (e.g. `netplwiz`) in the store computer's PowerShell or Start menu instead, and for Alt+F4 use the side panel's Full-screen with Send system keys, or Ctrl+Alt+Del → Task Manager → end Chrome.
 - **What the script does:**
   - Saves a start-up script (`%LOCALAPPDATA%\CommunityBulletin\start-screen.ps1`) and a shortcut to it in the Startup folder. After a restart it waits (up to 5 minutes) until `/api/health` answers, closes any running Chrome, and opens the screen with `--kiosk`.
   - Removes other Chrome start-up entries (Chrome's "Launch when Windows starts" and Startup-folder shortcuts), since a Chrome already running makes Windows ignore `--kiosk`.
   - Turns off Chrome background mode, translate, notifications, promo tabs, password and autofill prompts (Chrome policies, HKLM when run as administrator).
-  - Sets the screen and computer to never sleep when plugged in, and adds a nightly restart task (`Community Bulletin nightly restart`).
+  - Sets the screen and computer to never sleep when plugged in (and no password prompt on wake), and adds a nightly restart task (`Community Bulletin nightly restart`).
+  - Switches off Windows set-up reminders, the welcome screen after updates, tips and pop-up notifications (HKCU `UserProfileEngagement\ScoobeSystemSettingEnabled`, `ContentDeliveryManager` values, `PushNotifications\ToastEnabled`).
+  - Switches off OneDrive: removes its HKCU Run entry (saved to `%LOCALAPPDATA%\CommunityBulletin\onedrive-startup.txt` for `-Uninstall`), closes it, and as administrator sets policy `DisableFileSyncNGSC`. Files in OneDrive stay online.
+  - **Automatic sign-in:** green if it's already on for this account; a warning if Windows signs in as a different account. If it's off, it asks for the password (hidden, checked with `PrincipalContext.ValidateCredentials`, 3 tries; Enter skips) and turns it on like netplwiz / Sysinternals Autologon: the password goes in the LSA protected store (`DefaultPassword`), `AutoAdminLogon`=1 and `DefaultUserName` / `DefaultDomainName` are set, a plain-text `DefaultPassword` registry value is removed, and `DevicePasswordLessBuildVersion` is set to 0. The password is never in the command, on the site or in a file.
   - `-StartNow` closes all Chrome windows and opens the screen right away.
 - **Leaving kiosk mode:** Alt+F4. Run the command again, or restart, to bring it back.
-- **Undo:** the same command with `-Uninstall` in place of `-StartNow -NightlyRestart 04:00` (sleep settings are left as they are).
+- **Undo:** the same command with `-Uninstall` in place of `-StartNow -NightlyRestart 04:00`. It puts back Chrome's settings, Windows reminders and OneDrive; sleep and automatic sign-in are left as they are (turn sign-in off in netplwiz).
 - **Moving a TV to another store:** run the command from the new store's page.
 
 ## Locations (2026-10-25)

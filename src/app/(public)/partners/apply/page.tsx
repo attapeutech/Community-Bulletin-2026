@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { requireAuth } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { users } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { locations, users } from "@/lib/db/schema";
+import { and, count, eq } from "drizzle-orm";
+import { ApplicationStatus } from "@/components/partners/ApplicationStatus";
 import { latestApplicationFor } from "@/lib/partner-applications";
 import ApplyForm from "./ApplyForm";
 
@@ -11,9 +12,12 @@ export const dynamic = "force-dynamic";
 export default async function PartnerApplyPage() {
   const session = await requireAuth();
   const userId = (session.user as any).id as string;
-  const [me] = await db.select({ name: users.name, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  const [me] = await db.select({ name: users.name, role: users.role, agreement: users.partnerAgreementStatus }).from(users).where(eq(users.id, userId)).limit(1);
   const latest = await latestApplicationFor(userId);
   const isPartner = me?.role === "store_owner" || me?.role === "admin";
+  const [{ stores }] = await db.select({ stores: count() }).from(locations)
+    .where(and(eq(locations.storeOwnerId, userId), eq(locations.isActive, true)));
+  const status = latest && <ApplicationStatus app={latest} storeCount={stores} agreement={me?.agreement ?? null} />;
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-8 pt-8 sm:pt-10 pb-12">
@@ -25,23 +29,17 @@ export default async function PartnerApplyPage() {
       </p>
 
       {isPartner ? (
-        <Status tone="green" title="You're already a store partner">
-          Manage your stores and earnings from your <Link href="/dashboard/store-owner" className="underline">dashboard</Link>.
-        </Status>
+        <div className="grid gap-4">
+          <Status tone="green" title="You're a store partner">
+            Manage your stores and earnings from <Link href="/dashboard/store-owner" className="underline">My Locations</Link>.
+          </Status>
+          {status}
+        </div>
       ) : latest?.status === "pending" ? (
-        <Status tone="amber" title="Your application is under review">
-          We received your application for <strong>{latest.businessName}</strong> on {latest.createdAt.toLocaleDateString("en-US", { dateStyle: "medium" })}.
-          We&apos;ll be in touch soon — you&apos;ll also get an email and a notification when it&apos;s reviewed.
-        </Status>
+        status
       ) : (
         <>
-          {latest?.status === "declined" && (
-            <div className="mb-6">
-              <Status tone="slate" title="Your previous application wasn't approved">
-                {latest.declineReason ?? "You're welcome to apply again with updated details."}
-              </Status>
-            </div>
-          )}
+          {latest?.status === "declined" && <div className="mb-6">{status}</div>}
           <ApplyForm defaultContactName={me?.name ?? ""} />
         </>
       )}

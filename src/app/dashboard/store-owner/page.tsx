@@ -4,6 +4,8 @@ import { locations, ads, users, countries, states, cities, postalCodes, ownerEar
 import { eq, and, count, sum, desc, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
+import { latestApplicationFor } from "@/lib/partner-applications";
+import { ApplicationStatus } from "@/components/partners/ApplicationStatus";
 import { AD_PRICE_CENTS, DEFAULT_SHARE_RATE_BPS, MIN_PRICE_PER_RUN_CENTS, MAX_PRICE_PER_RUN_CENTS, MAX_SHARE_RATE_BPS } from "@/types";
 
 const ACCENT = "#1A3A5C";
@@ -104,6 +106,12 @@ export default async function StoreOwnerPage({ searchParams }: { searchParams: P
     .where(and(...conditions))
     .orderBy(desc(locations.createdAt));
 
+  // A partner whose store isn't set up yet sees their application and what happens next
+  const application = !isAdmin && locs.length === 0 ? await latestApplicationFor(userId) : null;
+  const [{ agreement }] = application
+    ? await db.select({ agreement: users.partnerAgreementStatus }).from(users).where(eq(users.id, userId)).limit(1)
+    : [{ agreement: null }];
+
   // Active ad counts per location
   const adCounts = await db
     .select({ locationId: ads.locationId, total: count() })
@@ -143,11 +151,21 @@ export default async function StoreOwnerPage({ searchParams }: { searchParams: P
 
       {isAdmin && <AdminPricingNotes />}
 
+      {application && (
+        <div style={{ marginBottom: 20 }}>
+          <ApplicationStatus app={application} storeCount={0} agreement={agreement} />
+        </div>
+      )}
+
       {locs.length === 0 ? (
         <div style={{ background: "var(--cb-surface)", borderRadius: 12, border: "1px solid var(--cb-line)", padding: 48, textAlign: "center" }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}>🏪</div>
           <h2 style={{ fontFamily: "Georgia,serif", fontSize: 18, color: "var(--cb-ink)", marginBottom: 8 }}>No locations yet</h2>
-          <p style={{ color: "var(--cb-ink-2)", fontSize: 14, marginBottom: 24 }}>Add your first store location to start accepting ads.</p>
+          <p style={{ color: "var(--cb-ink-2)", fontSize: 14, marginBottom: 24 }}>
+            {application?.status === "approved"
+              ? "Your store shows here once we've set it up with you, so there's no need to add it again. Add one only for a different store."
+              : "Add your first store location to start accepting ads."}
+          </p>
           <Link href="/dashboard/store-owner/locations/new" style={{ background: ACCENT, color: "#fff", padding: "10px 24px", borderRadius: 8, textDecoration: "none", fontSize: 14, fontWeight: 600 }}>
             Add first location
           </Link>

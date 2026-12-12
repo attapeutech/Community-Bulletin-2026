@@ -126,7 +126,8 @@ export default async function UserDashboard({ searchParams }: { searchParams: Pr
       {application?.status === "pending" && (
         <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12, padding: "12px 16px", marginBottom: 18, fontSize: 14, color: "#92400E" }}>
           <strong>Your store partner application for {application.businessName} is under review.</strong>{" "}
-          We&apos;ll be in touch soon — you&apos;ll get an email and a notification when it&apos;s reviewed.
+          We&apos;ll be in touch soon — you&apos;ll get an email and a notification when it&apos;s reviewed.{" "}
+          <Link href="/partners/apply" style={{ color: "#92400E", textDecoration: "underline" }}>See your application</Link>
         </div>
       )}
       {application?.status === "declined" && (

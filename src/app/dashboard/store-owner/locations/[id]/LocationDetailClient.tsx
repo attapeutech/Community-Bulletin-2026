@@ -124,9 +124,70 @@ function DisplayScreenCard({ slug }: { slug: string }) {
           <div className="mt-4 flex flex-col gap-1.5 text-[12px] text-[#4A6B82]">
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">1.</span> On your TV, open a web browser (Chrome, Edge, or Firefox)</div>
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">2.</span> Navigate to the URL above, or scan the QR code with a phone and follow the link</div>
-            <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">3.</span> Press <kbd className="text-[10px] bg-[#F0F7FF] border border-[#D8E4EE] rounded px-1.5 py-0.5 font-mono">F11</kbd> for fullscreen — ads will rotate automatically. F11 stays full screen when the screen updates itself; the on-screen button may not</div>
+            <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">3.</span> Press <kbd className="text-[10px] bg-[#F0F7FF] border border-[#D8E4EE] rounded px-1.5 py-0.5 font-mono">F11</kbd> for fullscreen — ads will rotate automatically. F11 stays full screen when the screen updates itself; the on-screen button may not. On a Windows computer, use the full screen setup below so it never needs F11</div>
             <div className="flex items-start gap-2"><span className="text-[#4A90C4] font-bold mt-0.5">4.</span> Leave it on, and don&apos;t sign in on the TV. After about {`${AUTO_ASSIGN_HOURS} hours `}it&apos;s registered as this store&apos;s TV by itself, and ad views start counting</div>
           </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+// One command, pasted into PowerShell (as administrator) on the store's Windows
+// TV computer: downloads public/screen-setup.ps1 and runs it for this store, so
+// Chrome opens the screen full screen (kiosk) on every start-up.
+function KioskSetupCard({ slug }: { slug: string }) {
+  const [copied, setCopied] = useState(false);
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://communitybulletin.com").replace(/\/$/, "");
+  // The user's own folder always exists (the Desktop may live in OneDrive instead)
+  const file = `"$env:USERPROFILE\\screen-setup.ps1"`;
+  const command =
+    `Invoke-WebRequest -UseBasicParsing ${appUrl}/screen-setup.ps1 -OutFile ${file}; ` +
+    `powershell -ExecutionPolicy Bypass -File ${file} -Slug ${slug} -StartNow -NightlyRestart 04:00`;
+
+  function copyCommand() {
+    navigator.clipboard.writeText(command).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }
+
+  const step = "flex items-start gap-2";
+  const num = "text-[#4A90C4] font-bold mt-0.5";
+  const kbd = "text-[10px] bg-[#F0F7FF] border border-[#D8E4EE] rounded px-1.5 py-0.5 font-mono";
+
+  return (
+    <Card className="border-[#D8E4EE] mb-6 overflow-hidden">
+      <div className="px-6 py-4 border-b border-[#D8E4EE]">
+        <h2 className="font-serif text-[18px] text-[#1A3A5C] m-0">Full screen on the store&apos;s Windows computer</h2>
+        <p className="text-xs text-[#4A6B82] mt-1 mb-0">
+          If the TV runs from a Windows computer, this makes the screen open full screen by itself every time the
+          computer starts, with no clicking. Do it once per computer.
+        </p>
+      </div>
+      <div className="px-6 py-5">
+        <div className="flex flex-col gap-1.5 text-[12px] text-[#4A6B82] mb-4">
+          <div className={step}><span className={num}>1.</span> On the TV computer (in person or by remote access), sign in as the Windows account the TV uses</div>
+          <div className={step}><span className={num}>2.</span> Press Start, type <b>PowerShell</b>, right-click <b>Windows PowerShell</b> and choose <b>Run as administrator</b></div>
+          <div className={step}><span className={num}>3.</span> Copy the command below, paste it into PowerShell (right-click pastes) and press <kbd className={kbd}>Enter</kbd>. Green [ok] lines mean it worked, and the screen goes full screen</div>
+          <div className={step}><span className={num}>4.</span> Restart the computer once to check the screen comes back full screen by itself. The computer must sign in to Windows by itself, or it waits at the sign-in page</div>
+        </div>
+        <div className="flex items-start gap-2">
+          <code className="flex-1 min-w-0 text-[12px] font-mono text-[#1A3A5C] bg-[#F0F7FF] border border-[#D8E4EE] rounded-lg px-3 py-2 break-all block">
+            {command}
+          </code>
+          <button
+            onClick={copyCommand}
+            className="shrink-0 text-xs font-semibold px-3 py-2 rounded-lg border border-[#D1DDE8] bg-white text-[#1A3A5C] hover:bg-[#F0F7FF] transition-colors"
+          >
+            {copied ? "Copied!" : "Copy"}
+          </button>
+        </div>
+        <div className="mt-4 text-[11px] text-[#5B7D96] leading-relaxed">
+          To leave full screen while remoted in, press <kbd className={kbd}>Alt</kbd>+<kbd className={kbd}>F4</kbd>; run the command again or restart to bring it back.
+          The computer also restarts itself at 4:00 each night so a frozen screen recovers.
+          To undo everything, run the same command with <code className="font-mono">-Uninstall</code> in place of <code className="font-mono">-StartNow -NightlyRestart 04:00</code>.{" "}
+          <a href={`${appUrl}/screen-setup.ps1`} download className="text-[#4A90C4] hover:underline">Download the script</a> to see what it does.
         </div>
       </div>
     </Card>
@@ -465,7 +526,10 @@ export default function LocationDetailClient({
 
       {/* Display Screen Link + QR Code */}
       {!editMode && (
-        <DisplayScreenCard slug={location.slug} />
+        <>
+          <DisplayScreenCard slug={location.slug} />
+          <KioskSetupCard slug={location.slug} />
+        </>
       )}
 
       {/* Edit form */}

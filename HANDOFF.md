@@ -1,4 +1,4 @@
-# Handoff: 2026-10-22 (updated 2026-12-06)
+# Handoff: 2026-10-22 (updated 2026-12-11)
 
 ## Where things stand
 
@@ -32,6 +32,23 @@
   - `LeaveFrame` (`src/components/layout/LeaveFrame.tsx`, in the root layout) moves any non-display page out of a frame
   - before this, tapping Home inside the Live Ads full-screen view loaded the site inside the iframe, where Stripe checkout can't open
 - **This computer** (the second dev machine) was synced to `main`. Its `.env.local` now uses `sslmode=verify-full`, but it still lacks the Google sign-in variables.
+
+## 2026-12-11 summary
+
+- **Applicants can see their application** (PR #184, no migration). After applying, a store owner sees an **application status panel** (`src/components/partners/ApplicationStatus.tsx`): sent → in review / approved / not approved (with the reason) → store and screen set up → partner agreement, plus "What you sent us".
+  - It's on `/partners/apply` (pending, declined and approved applicants) and at the top of the store owner dashboard while they have no store yet. The menu item reads **My Application** instead of "Become a Store Partner" once they've applied, and My Ads' pending banner links to it.
+- **Direct deposit error:** "Get paid by direct deposit" now shows a friendly message ("Direct deposit setup isn't available right now…") instead of Stripe's error. Stripe still refuses, with "You must complete your platform profile to use Connect", so **no store owner can set up direct deposit yet** (none has a `stripe_account_id`). See "Stripe account switch" under Still open.
+- **Store screens stay full screen** (PRs #186 and #187, no migration). See "Store TV computers (kiosk setup)" under "Remote screen setup".
+  - A screen in page full screen no longer reloads after a deploy. It keeps playing and loads the new version when full screen ends. F11, kiosk and windowed screens reload straight away, as before.
+  - **Setup script:** each store's page has a **"Full screen on the store's Windows computer"** card with a one-line command (the store's slug filled in). Pasted into PowerShell as administrator on the TV computer, it puts Chrome in kiosk mode so the screen opens full screen by itself after every restart.
+  - **Self-reload:** a screen whose page code hasn't started within a minute reloads itself (an inline script in `src/app/display/layout.tsx`; the page sets `window.__cbDisplayReady`).
+- **Shell (first one, `/display/shell-gas-station-at-casino-road-1FllC7`):** set up with the script on 2026-12-11 (Windows account `adses_admin`). It stayed full screen through the next deploy. Run the command again once, to get the wait-for-internet step added later.
+- **Shell (second one, `/display/shell-gas-station-UZ0yK3`):** set up with the script (Windows account `adsez_admin`), but after a restart remote access showed only black and didn't respond, even after reconnecting. No live ads there yet. To do at the store: check what the TV shows first (ads, sign-in screen, or black), then restart, run the command from its store page again, restart once more and watch.
+- **Crossroads 76:** not set up with the script yet. Its owner runs ads there, so check whether staff use Chrome on that computer for anything else first. If they do, leave `-StartNow` out and restart at a quiet time.
+- **Still open**
+  - **Stripe account switch:** a new Stripe account just for Community Bulletin has been created. To switch: activate it (business details, EIN, bank; public name and statement descriptor "Community Bulletin"); set up Connect the same way as before (platform; buyers purchase from you; payouts split; Stripe-hosted onboarding; Express) and complete its **platform profile**; add the payment webhook (`/api/payments/stripe/webhook`: `checkout.session.completed`, `checkout.session.async_payment_succeeded`) and the Connect webhook (`/api/payments/stripe/connect-webhook`: `account.updated`, connected accounts); then replace `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET` in Coolify and redeploy. No publishable key is used. Afterwards, test "Get paid by direct deposit" and the next paid ad. Keep the old account open: refunds for payments made through it must be done there.
+  - The 2026-12-06 and 2026-11-26 lists below still apply.
+- **This computer:** Neon is still through **`0036`** (no new migrations).
 
 ## 2026-12-06 summary
 
@@ -511,7 +528,8 @@ Context: after two weeks of door-knocking, store owners and advertisers are inte
 ## Direct deposits (Phase 2, built 2026-10-26, live since 2026-10-28)
 
 - **On/off switch:** `STRIPE_CONNECT_ENABLED=true`, set in Coolify since 2026-10-28 (live keys, so onboarding and transfers are real).
-- **Stripe account:** **Bulletin Board** (`acct_1QVftJIAfIVqJj1P`), the account customers pay through.
+- **Stripe account:** **Bulletin Board** (`acct_1QVftJIAfIVqJj1P`), the account customers pay through. A new account just for Community Bulletin is being set up to replace it (see the 2026-12-11 summary).
+- **Not working yet (2026-12-11):** creating an owner's Express account fails with "You must complete your platform profile to use Connect"; the button shows a friendly message and the error is logged (`POST /api/stripe/connect/onboard`).
   - Connect is set up in **live and test mode** the same way: platform; "buyers purchase from you"; payouts split between sellers; Stripe-hosted onboarding; Express Dashboard.
   - A second, unused account (`acct_1UUztilbfkCF3OIq`) was created by mistake and can be closed.
 - **Owner setup** (`/dashboard/store-owner/earnings`, `DirectDepositCard`):
@@ -617,7 +635,8 @@ Context: after two weeks of door-knocking, store owners and advertisers are inte
 - **iPhone has no page fullscreen:** a "Full screen tip" explains Add to Home Screen instead. The display layout and `public/display.webmanifest` open it standalone.
 - **Tap/hover controls:** Home, Fullscreen, ♡ Save and Share for the ad on screen. Store TVs never show them.
 - **Offline:** screens keep the current ads and retry silently; a never-loaded screen shows "Connecting…".
-- **Auto-reload after deploys:** `/api/display/[slug]` returns `version`, set per server process (`globalThis.__cbServerVersion`). Screens reload once when it changes. The carousel also resets to the first slide if its current slide disappears.
+- **Auto-reload after deploys:** `/api/display/[slug]` returns `version`, set per server process (`globalThis.__cbServerVersion`). Screens reload once when it changes, except a screen in page full screen (the on-screen button), which keeps playing and reloads when full screen ends, because a reload would end it (2026-12-11). The carousel also resets to the first slide if its current slide disappears.
+- **Stuck screens reload themselves** (2026-12-11): an inline script in `src/app/display/layout.tsx` reloads the page after a minute unless the page's code has started (`window.__cbDisplayReady`), e.g. when the internet dropped while it loaded.
 - **Store traffic:** `locations.daily_customers` is admin-set in Edit Location and dated automatically (`traffic_updated_at`). It's shown as "~500 shoppers a day" on that store's Advertise slide only (not on `/display/all`), in Post an Ad together with the cost per 1,000 shoppers (`src/lib/traffic.ts`), and on the location page.
 
 ## All-locations screen and Live Ads (2026-10-25)
@@ -638,6 +657,21 @@ Context: after two weeks of door-knocking, store owners and advertisers are inte
 - **Switching:** the screen switches to `/display/<slug>` (the whole tab, even from inside the iframe) at its next check-in. It remembers the slug, so `/live-ads` jumps straight there after a reboot.
 - **Clean-up:** unassigned devices not seen for 30 days are deleted when the Screens page loads.
 - **Fast Eddies TV:** assigned this way on 2026-10-26 (IP 174.61.164.96, label "Fast Eddies TV"), after it had been set up pointing at `/live-ads`.
+
+### Store TV computers (kiosk setup, 2026-12-11)
+
+- **Why:** a web page can't put itself in full screen; browsers only allow it after a real click or key press. Chrome's kiosk mode opens full screen with no click, so it's set up on the store's Windows TV computer instead.
+- **How:** the store's page (Locations → the store) has a **"Full screen on the store's Windows computer"** card (`KioskSetupCard` in `LocationDetailClient.tsx`). Its command downloads `public/screen-setup.ps1` (public at `/screen-setup.ps1`, listed in `src/proxy.ts`) and runs it with `-Slug <slug> -StartNow -NightlyRestart 04:00`. The address comes from `NEXT_PUBLIC_APP_URL`, so a command copied from the local site says `localhost:3000` and won't work at a store; copy it from the live site.
+- **Steps:** remote in, signed in as the Windows account the TV uses; open Windows PowerShell **as administrator**; paste the command; green `[ok]` lines mean it worked; restart once to check. The computer must sign in to Windows by itself.
+- **What the script does:**
+  - Saves a start-up script (`%LOCALAPPDATA%\CommunityBulletin\start-screen.ps1`) and a shortcut to it in the Startup folder. After a restart it waits (up to 5 minutes) until `/api/health` answers, closes any running Chrome, and opens the screen with `--kiosk`.
+  - Removes other Chrome start-up entries (Chrome's "Launch when Windows starts" and Startup-folder shortcuts), since a Chrome already running makes Windows ignore `--kiosk`.
+  - Turns off Chrome background mode, translate, notifications, promo tabs, password and autofill prompts (Chrome policies, HKLM when run as administrator).
+  - Sets the screen and computer to never sleep when plugged in, and adds a nightly restart task (`Community Bulletin nightly restart`).
+  - `-StartNow` closes all Chrome windows and opens the screen right away.
+- **Leaving kiosk mode:** Alt+F4. Run the command again, or restart, to bring it back.
+- **Undo:** the same command with `-Uninstall` in place of `-StartNow -NightlyRestart 04:00` (sleep settings are left as they are).
+- **Moving a TV to another store:** run the command from the new store's page.
 
 ## Locations (2026-10-25)
 
@@ -686,7 +720,7 @@ Ideas not built yet: printable QR labels per device (scan → its record), offli
   - **Set up location:** opens `/dashboard/store-owner/locations/new?application=<id>`, pre-filled, and `POST /api/locations` with `applicationId` creates the store under the applicant's account.
   - **Notifications:** bell and email to admins on a new application, and to the applicant on approve or decline.
 - **Agreement:** `users.partner_agreement_status` is `not_sent`, `sent` or `signed`; `null` means not tracked (older partners). Manual payouts are refused until it's `signed`, and the Payouts page shows a notice. Signing itself happens outside the app for now.
-- **Applicant status:** shown on My Ads and on `/partners/apply`.
+- **Applicant status:** shown on My Ads, and as a step-by-step panel (`ApplicationStatus`, 2026-12-11) on `/partners/apply` and on the store owner dashboard until they have a store. The menu item becomes **My Application** once they've applied.
 
 ## Saved ads (wishlist hearts)
 

@@ -35,6 +35,8 @@ $ShortcutName = 'Community Bulletin Screen.lnk'
 $TaskName     = 'Community Bulletin nightly restart'
 $Startup      = [Environment]::GetFolderPath('Startup')
 $ShortcutPath = Join-Path $Startup $ShortcutName
+$LauncherDir  = Join-Path $env:LOCALAPPDATA 'CommunityBulletin'
+$LauncherPath = Join-Path $LauncherDir 'start-screen.ps1'
 
 function Say($msg)  { Write-Host "  $msg" }
 function Ok($msg)   { Write-Host "  [ok] $msg" -ForegroundColor Green }
@@ -61,6 +63,7 @@ $Policies = @{
 if ($Uninstall) {
   Write-Host "`nRemoving Community Bulletin screen setup..."
   if (Test-Path $ShortcutPath) { Remove-Item $ShortcutPath -Force; Ok 'Startup shortcut removed' }
+  if (Test-Path $LauncherDir)  { Remove-Item $LauncherDir -Recurse -Force; Ok 'Start-up script removed' }
   if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false; Ok 'Nightly restart removed'
   }
@@ -119,12 +122,38 @@ $ChromeArgs = @(
   '--autoplay-policy=no-user-gesture-required'
 ) -join ' '
 
+# The shortcut runs a small start-up script rather than Chrome itself: right
+# after a restart Wi-Fi can take a while to connect, and a screen opened before
+# that can stay black. The start-up script waits for communitybulletin.com to
+# answer (up to 5 minutes), then opens Chrome in kiosk mode.
+$Launcher = @"
+# Community Bulletin screen start-up (made by screen-setup.ps1)
+`$deadline = (Get-Date).AddMinutes(5)
+while ((Get-Date) -lt `$deadline) {
+  try {
+    `$r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 'https://communitybulletin.com/api/health'
+    if (`$r.StatusCode -eq 200) { break }
+  } catch {}
+  Start-Sleep -Seconds 5
+}
+Start-Sleep -Seconds 3
+# A Chrome already running would make Windows ignore --kiosk
+Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Seconds 2
+Start-Process -FilePath '$Chrome' -ArgumentList '$ChromeArgs'
+"@
+New-Item -ItemType Directory -Path $LauncherDir -Force | Out-Null
+Set-Content -Path $LauncherPath -Value $Launcher -Encoding ASCII
+Ok "Start-up script saved: $LauncherPath (waits for the internet, then opens the screen)"
+
 $shell = New-Object -ComObject WScript.Shell
 $lnk = $shell.CreateShortcut($ShortcutPath)
-$lnk.TargetPath       = $Chrome
-$lnk.Arguments        = $ChromeArgs
-$lnk.WorkingDirectory = Split-Path $Chrome
-$lnk.Description      = 'Opens the Community Bulletin screen in full screen'
+$lnk.TargetPath       = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$lnk.Arguments        = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$LauncherPath`""
+$lnk.WorkingDirectory = $LauncherDir
+$lnk.WindowStyle      = 7   # minimized, so no window flashes up
+$lnk.IconLocation     = "$Chrome,0"
+$lnk.Description      = 'Opens the Community Bulletin screen in full screen once the internet is connected'
 $lnk.Save()
 Ok "Startup shortcut created: $ShortcutPath"
 

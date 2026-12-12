@@ -4,7 +4,7 @@
   Run once on the store's TV computer, signed in as the account the TV uses.
   It makes Chrome open the store's screen in full screen (kiosk mode) every
   time Windows starts, keeps the screen from sleeping, switches off Windows
-  set-up reminders and tips, and checks that Windows signs in by itself.
+  set-up reminders, tips and OneDrive, and checks that Windows signs in by itself.
 
   Easiest: copy the ready-made command from the store's page in the dashboard
   (Locations > the store > "Full screen on the store's Windows computer") and
@@ -38,6 +38,8 @@ $Startup      = [Environment]::GetFolderPath('Startup')
 $ShortcutPath = Join-Path $Startup $ShortcutName
 $LauncherDir  = Join-Path $env:LOCALAPPDATA 'CommunityBulletin'
 $LauncherPath = Join-Path $LauncherDir 'start-screen.ps1'
+$OneDriveSaved     = Join-Path $LauncherDir 'onedrive-startup.txt'   # OneDrive's start-up entry, for -Uninstall
+$OneDrivePolicyKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
 
 function Say($msg)  { Write-Host "  $msg" }
 function Ok($msg)   { Write-Host "  [ok] $msg" -ForegroundColor Green }
@@ -76,6 +78,13 @@ $WindowsNags = @(
 if ($Uninstall) {
   Write-Host "`nRemoving Community Bulletin screen setup..."
   if (Test-Path $ShortcutPath) { Remove-Item $ShortcutPath -Force; Ok 'Startup shortcut removed' }
+  # OneDrive back on (before the folder holding its saved start-up entry is removed)
+  try { Remove-ItemProperty -Path $OneDrivePolicyKey -Name DisableFileSyncNGSC -ErrorAction Stop } catch {}
+  if (Test-Path $OneDriveSaved) {
+    $odRun = (Get-Content $OneDriveSaved -Raw).Trim()
+    if ($odRun) { New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name OneDrive -Value $odRun -PropertyType String -Force | Out-Null }
+  }
+  Ok 'OneDrive back on (starts at the next sign-in)'
   if (Test-Path $LauncherDir)  { Remove-Item $LauncherDir -Recurse -Force; Ok 'Start-up script removed' }
   if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false; Ok 'Nightly restart removed'
@@ -232,6 +241,34 @@ try {
 } catch {
   Warn 'Could not switch off Windows reminders. In Settings > System > Notifications, turn off'
   Warn 'notifications, and under Additional settings untick all three boxes.'
+}
+
+# ---------------------------------------------------------------- 5b. OneDrive
+# OneDrive's own pop-ups ("Turn On Windows Backup") aren't Windows notifications,
+# so it's stopped from starting at sign-in and closed. Files already in OneDrive
+# stay in the account online. The start-up entry is saved so -Uninstall can put
+# it back; the policy stops OneDrive running again after Windows updates.
+$odSaved = $false
+$odRun = (Get-ItemProperty -Path $RunKey -ErrorAction SilentlyContinue).OneDrive
+if ($odRun) {
+  Set-Content -Path $OneDriveSaved -Value $odRun -Encoding ASCII
+  Remove-ItemProperty -Path $RunKey -Name OneDrive
+  $odSaved = $true
+}
+Get-Process OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force
+$odPolicy = $false
+if ($IsAdmin) {
+  try {
+    if (-not (Test-Path $OneDrivePolicyKey)) { New-Item -Path $OneDrivePolicyKey -Force | Out-Null }
+    New-ItemProperty -Path $OneDrivePolicyKey -Name DisableFileSyncNGSC -Value 1 -PropertyType DWord -Force | Out-Null
+    $odPolicy = $true
+  } catch {}
+}
+if ($odPolicy) {
+  Ok 'OneDrive switched off (no backup pop-ups; files already in OneDrive stay online)'
+} else {
+  if ($odSaved) { Ok 'OneDrive no longer starts at sign-in' }
+  Warn 'OneDrive could come back after Windows updates (run as administrator to switch it off for good).'
 }
 
 # ---------------------------------------------------------------- 6. signs in by itself?

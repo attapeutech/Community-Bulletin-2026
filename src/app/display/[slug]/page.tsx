@@ -169,7 +169,11 @@ export default function DisplayPage() {
     setCanFullscreen(fullscreenSupported());
     setStandalone(runningStandalone());
     enterFullscreen();
-    const onFsChange = () => setIsFullscreen(fullscreenActive());
+    const onFsChange = () => {
+      setIsFullscreen(fullscreenActive());
+      // An update that waited for full screen to end (see fetchAds)
+      if (!fullscreenActive() && updateWaitingRef.current) window.location.reload();
+    };
     document.addEventListener("fullscreenchange", onFsChange);
     document.addEventListener("webkitfullscreenchange", onFsChange);
     return () => {
@@ -213,6 +217,7 @@ export default function DisplayPage() {
   // and retry on the next poll; only a screen that has never loaded shows "Connecting…"
   const loadedOnceRef = useRef(false);
   const versionRef = useRef<string | null>(null);
+  const updateWaitingRef = useRef(false);
   const fetchAds = useCallback(async () => {
     try {
       // Previews also load admin test ads; a demo link loads its demo ads
@@ -227,11 +232,17 @@ export default function DisplayPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       if (!json.success) throw new Error(json.error || "Load failed");
-      // A new deploy is live: reload once so this screen runs the latest version
+      // A new deploy is live: reload once so this screen runs the latest version. Not while the page itself is
+      // full screen (its own button): a reload ends that, and browsers only allow it again after a click, so the
+      // TV would sit with the browser bars showing. It keeps playing and reloads once full screen ends.
+      // (F11 or kiosk-mode full screen isn't the page's, and survives a reload.)
       if (json.data.version) {
         if (versionRef.current && versionRef.current !== json.data.version) {
-          window.location.reload();
-          return;
+          if (!fullscreenActive()) {
+            window.location.reload();
+            return;
+          }
+          updateWaitingRef.current = true;
         }
         versionRef.current = json.data.version;
       }

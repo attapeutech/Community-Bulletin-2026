@@ -272,7 +272,8 @@ if (-not $Slug) {
   exit 1
 }
 $Slug = $Slug.Trim() -replace '^https?://[^/]+/display/', '' -replace '[/?#].*$', ''
-if ($Slug -notmatch '^[A-Za-z0-9-]+$') {
+# Slugs end in a random id that can contain _ and - (nanoid)
+if ($Slug -notmatch '^[A-Za-z0-9_-]+$') {
   Write-Host "`nThat doesn't look like a store slug: '$Slug'" -ForegroundColor Red
   exit 1
 }

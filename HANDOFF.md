@@ -36,8 +36,8 @@
 ## 2026-12-13 summary
 
 - **Every store has exactly one TV** (checked 2026-12-13 1:16 PM Pacific): 76 (Store-10), Chevron, Crossroads 76, Fast Eddies, M&M Mart, Marathon, New Berry Market, SAS Food Mart and Shell (`UZ0yK3`). Chevron and Crossroads 76 were then found swapped and switched back (below). Exceptions:
-  - **Shell at Casino Road:** its TV (`e0803af2`) hasn't checked in since 2026-12-12 9:38 AM Pacific. A signed-in browser on the same connection (`24.19.165.247`) was showing Chevron's page. Remote in to check.
-  - **76 Lake Goodwin Store (Store-11):** no TV yet.
+  - **Shell at Casino Road:** its TV (`e0803af2`) hasn't checked in since 2026-12-12 9:38 AM Pacific. A signed-in browser on the same connection (`24.19.165.247`) was showing Chevron's page. Remote in to check. **Waiting on the store owner for the Wi-Fi details** (2026-12-13).
+  - **76 Lake Goodwin Store (Store-11):** the screen is still being put up. Its computer is already set up with the script; it checked in briefly on 2026-12-12 7:33–7:38 PM Pacific (`176fa76e`, over a phone hotspot) **signed in to the site**, so it won't assign itself. Before or after it goes up: sign out of the site in its Chrome, or assign it in Admin → Screens with the dropdown. It also needs to join the store's Wi-Fi once it's there.
 - **Screen setup fixes** (PRs #193, #194, no migration):
   - The script **stops if PowerShell runs as a different account** from the one signed in on the screen. At SAS Food Mart the setup had gone to another account, so the screen didn't open and OneDrive still popped up.
   - **`-NewPassword`** replaces the saved automatic sign-in password. Changing a TV account's password left SAS Food Mart at the lock screen: automatic sign-in kept the old password, and with Windows 11's lockout (about 10 failed tries) even the right password was refused for a while. Typing over remote access with a sticking laptop key made it worse; use the eye icon in the password box to check.
@@ -47,13 +47,15 @@
     - **Crossroads 76** = `3cd56d76`, connection `50.251.240.42` ("Store 9" in Chrome Remote Desktop). It has been Crossroads 76's TV since 2026-12-07, so Crossroads' views since then are right.
     - **Chevron** = `63b292e3`, connection `67.185.220.65` ("Store 8"). It had been opened on Crossroads 76's page and signed in to the site, so it never assigned itself. Each should be rerun with its own store's command so it starts on the right page.
   - Store 10's computer (`90e384a4`, `73.239.110.208`) had been set up with **Chevron's** command and had assigned itself as Chevron's TV on 2026-12-12. It now shows 76 (Store-10) and is assigned there.
-  - M&M Mart's computer was rerun with **Marathon's** command on 2026-12-13 about 10:30 AM, so it showed Marathon's ads. Its TV used to run in Edge (`311e9a0e`, now unassigned); the Chrome kiosk (`f38bcb22`) is now assigned as M&M Mart TV and switches itself to M&M Mart's page. **Its startup shortcut still points at Marathon**: it shows Marathon's page for about a minute after each restart until the assignment switches it. Run M&M Mart's command on it when it's reachable. It wasn't in the Chrome Remote Desktop list under an obvious name.
+  - M&M Mart's computer was rerun with **Marathon's** command on 2026-12-13 about 10:30 AM, so it showed Marathon's ads. Its TV used to run in Edge (`311e9a0e`, now unassigned); the Chrome kiosk (`f38bcb22`) is now assigned as M&M Mart TV and switches itself to M&M Mart's page. M&M Mart's command was rerun on it later that afternoon (same screen, no new device), so its startup shortcut now opens M&M Mart's page.
 - **Lessons for setting up screens** (also in "Store TV computers (kiosk setup)"):
   - Copy each store's command from that store's page **on your own computer** and paste it through Chrome Remote Desktop; signing in on a TV computer makes it look like a person's browser, and it won't assign itself.
   - Check which store a computer is at with `Invoke-RestMethod https://api.ipify.org` and compare with the IPs in Admin → Screens. Chrome Remote Desktop names can be wrong.
   - An **assigned** screen switches itself to its store's page within a minute, whatever it was opened on. So a TV that "keeps going back" to another store's page is assigned to that store in Screens: fix it there, not by rerunning.
   - The green one-click button offers the store whose page the screen is **showing**. To assign a screen to another store, use the dropdown and Save.
-- **Still open:** Shell at Casino Road, Lake Goodwin, M&M Mart's shortcut, the Stripe account switch (2026-12-11), and the 2026-12-06 and 2026-11-26 lists.
+- **Chrome Remote Desktop names** now match the stores: "Store 8 – Crossroads 76" and "Store 9 – Chevron Gas Station".
+- **End of 2026-12-13** (2:36 PM Pacific): 9 of 10 store TVs online on their own page, none signed in; Shell at Casino Road offline.
+- **Still open:** Shell at Casino Road (Wi-Fi), Lake Goodwin (going up), the **Stripe account switch** (next, see 2026-12-11), and the 2026-12-06 and 2026-11-26 lists.
 
 ## 2026-12-12 summary
 

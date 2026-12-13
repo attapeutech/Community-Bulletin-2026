@@ -186,6 +186,7 @@ function KioskSetupCard({ slug }: { slug: string }) {
         <div className="mt-4 text-[11px] text-[#5B7D96] leading-relaxed">
           To leave full screen while remoted in, press <kbd className={kbd}>Alt</kbd>+<kbd className={kbd}>F4</kbd>; run the command again or restart to bring it back.
           The computer also restarts itself at 4:00 each night so a frozen screen recovers.
+          Changed the TV computer&apos;s Windows password? Run the same command with <code className="font-mono">-NewPassword</code> added at the end and type the new password, or the computer stops at the sign-in screen after the next restart.
           To undo everything, run the same command with <code className="font-mono">-Uninstall</code> in place of <code className="font-mono">-StartNow -NightlyRestart 04:00</code>.{" "}
           <a href={`${appUrl}/screen-setup.ps1`} download className="text-[#4A90C4] hover:underline">Download the script</a> to see what it does.
         </div>

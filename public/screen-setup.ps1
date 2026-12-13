@@ -20,6 +20,8 @@
     -StartNow             Close Chrome and open the screen right away (no restart needed).
     -NightlyRestart 04:00 Restart the computer every night at this time (24h clock).
     -Uninstall            Undo everything this script set up.
+    -NewPassword          The TV account's Windows password changed: type the new one
+                          so automatic sign-in keeps working. Works on its own, too.
 
   Leaving kiosk mode while remoted in: press Alt+F4.
   Running it as administrator is best (needed to switch off Chrome's popups);
@@ -29,7 +31,8 @@ param(
   [string]$Slug,
   [switch]$StartNow,
   [string]$NightlyRestart,
-  [switch]$Uninstall
+  [switch]$Uninstall,
+  [switch]$NewPassword
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,6 +51,149 @@ function Warn($msg) { Write-Host "  [!]  $msg" -ForegroundColor Yellow }
 
 $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
            ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+# Everything here is set up for the account PowerShell runs as. If PowerShell
+# was opened as administrator with a different account's name and password, the
+# screen would be set up for that account and wouldn't open on the TV. Stop.
+$screenUser = $null
+try { $screenUser = (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).UserName } catch {}
+if ($screenUser) {
+  $screenName = ($screenUser -split '\\')[-1]
+  if ($screenName -ne $env:USERNAME) {
+    Write-Host ''
+    Write-Host "  Stopped: this PowerShell is running as '$env:USERNAME', but '$screenName' is signed in on the screen." -ForegroundColor Red
+    Write-Host '  The screen must be set up for the account the TV uses. Sign in to Windows as that account,' -ForegroundColor Red
+    Write-Host '  open PowerShell as administrator from its Start menu (Run as administrator, no other' -ForegroundColor Red
+    Write-Host '  account name or password), and run the command again. Nothing was changed.' -ForegroundColor Red
+    Write-Host ''
+    exit 1
+  }
+}
+
+# After a restart the screen only opens once Windows is signed in. If automatic
+# sign-in is off, the script asks for this account's Windows password (typed
+# hidden, checked, never shown or written to a file) and turns it on the way
+# netplwiz and Sysinternals Autologon do: the password goes in Windows' protected
+# LSA store, not in the registry as text. Enter with no password skips it.
+# -Force (from -NewPassword) asks even when automatic sign-in is already on,
+# to replace a saved password that no longer matches.
+function Set-AutoSignIn([switch]$Force) {
+  $script:WinlogonKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+  $winlogon = Get-ItemProperty $WinlogonKey -ErrorAction SilentlyContinue
+  $autoOn   = $winlogon -and "$($winlogon.AutoAdminLogon)" -eq '1'
+  $autoUser = if ($winlogon) { "$($winlogon.DefaultUserName)" } else { '' }
+
+  if (-not $Force -and $autoOn -and $autoUser -and $autoUser -ne $env:USERNAME) {
+    Warn "Windows signs in by itself as '$autoUser', not '$env:USERNAME' (the account this was set up for)."
+    Warn 'The screen won''t open after a restart. Run this again signed in as that account, or change automatic sign-in.'
+  } elseif (-not $Force -and $autoOn) {
+    Ok 'Windows signs in by itself after a restart'
+  } elseif (-not $IsAdmin) {
+    Warn 'Automatic sign-in can only be set in PowerShell opened as administrator. Run this again that way.'
+  } else {
+    Write-Host ''
+    if ($Force) {
+      Say "Type the current Windows password for '$env:USERNAME' to update automatic sign-in"
+    } else {
+      Say "Windows doesn't sign in by itself yet, so after a restart it would wait at the sign-in screen."
+      Say "Type the Windows password for '$env:USERNAME' to turn on automatic sign-in"
+    }
+    Say '(hidden as you type; press Enter with nothing typed if the account has no password).'
+    $plain = $null
+    for ($try = 1; $try -le 3; $try++) {
+      $secure = Read-Host '  Password' -AsSecureString
+      $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+      try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+      if (-not $plain) { break }
+      $valid = $null
+      try {
+        Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+        $ctx = New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine')
+        $valid = $ctx.ValidateCredentials($env:USERNAME, $plain)
+        $ctx.Dispose()
+      } catch {}
+      if ($valid -eq $null) {
+        # Couldn't check it with Windows: ask twice instead
+        $secure2 = Read-Host '  Type it again' -AsSecureString
+        $bstr2 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure2)
+        try { $again = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr2) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr2) }
+        $valid = ($again -ceq $plain); $again = $null
+      }
+      if ($valid) { break }
+      Warn "That password isn't right for '$env:USERNAME'. Try again."
+      $plain = $null
+    }
+
+    if (-not $plain) {
+      Warn 'Automatic sign-in not turned on. If Windows stops at the sign-in screen after a restart,'
+      Warn 'run this again and type the password.'
+    } else {
+      try {
+        if (-not ('CbAutoSignIn' -as [type])) {
+          Add-Type -TypeDefinition @'
+  using System;
+  using System.Runtime.InteropServices;
+  public static class CbAutoSignIn {
+    [StructLayout(LayoutKind.Sequential)] struct LsaString { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
+    [StructLayout(LayoutKind.Sequential)] struct LsaObjectAttributes { public int Length; public IntPtr RootDirectory; public IntPtr ObjectName; public uint Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
+    [DllImport("advapi32.dll")] static extern uint LsaOpenPolicy(IntPtr system, ref LsaObjectAttributes attrs, uint access, out IntPtr policy);
+    [DllImport("advapi32.dll")] static extern uint LsaStorePrivateData(IntPtr policy, ref LsaString key, ref LsaString data);
+    [DllImport("advapi32.dll")] static extern uint LsaStorePrivateData(IntPtr policy, ref LsaString key, IntPtr data);
+    [DllImport("advapi32.dll")] static extern uint LsaNtStatusToWinError(uint status);
+    [DllImport("advapi32.dll")] static extern uint LsaClose(IntPtr policy);
+    static LsaString Make(string s) {
+      LsaString u = new LsaString();
+      u.Buffer = Marshal.StringToHGlobalUni(s);
+      u.Length = (ushort)(s.Length * 2);
+      u.MaximumLength = (ushort)(s.Length * 2 + 2);
+      return u;
+    }
+    // value null = delete the stored password
+    public static void StoreDefaultPassword(string value) {
+      LsaObjectAttributes attrs = new LsaObjectAttributes();
+      IntPtr policy;
+      uint status = LsaOpenPolicy(IntPtr.Zero, ref attrs, 0x000F0FFF, out policy);
+      if (status != 0) throw new System.ComponentModel.Win32Exception((int)LsaNtStatusToWinError(status));
+      LsaString key = Make("DefaultPassword");
+      try {
+        if (value == null) {
+          LsaStorePrivateData(policy, ref key, IntPtr.Zero);
+        } else {
+          LsaString data = Make(value);
+          try { status = LsaStorePrivateData(policy, ref key, ref data); }
+          finally { Marshal.ZeroFreeGlobalAllocUnicode(data.Buffer); }
+          if (status != 0) throw new System.ComponentModel.Win32Exception((int)LsaNtStatusToWinError(status));
+        }
+      } finally {
+        Marshal.FreeHGlobal(key.Buffer);
+        LsaClose(policy);
+      }
+    }
+  }
+'@
+        }
+        [CbAutoSignIn]::StoreDefaultPassword($plain)
+        Set-ItemProperty $WinlogonKey -Name AutoAdminLogon    -Value '1' -Type String
+        Set-ItemProperty $WinlogonKey -Name DefaultUserName   -Value $env:USERNAME -Type String
+        Set-ItemProperty $WinlogonKey -Name DefaultDomainName -Value $env:COMPUTERNAME -Type String
+        # A password left as plain text by an older tool would be used instead; remove it
+        try { Remove-ItemProperty $WinlogonKey -Name DefaultPassword -ErrorAction Stop } catch {}
+        # Newer Windows 11 can block automatic sign-in (and hides netplwiz's checkbox) without this
+        $pwless = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
+        if (-not (Test-Path $pwless)) { New-Item -Path $pwless -Force | Out-Null }
+        Set-ItemProperty $pwless -Name DevicePasswordLessBuildVersion -Value 0 -Type DWord
+        Ok "Automatic sign-in turned on for '$env:USERNAME' (password kept in Windows' protected store)"
+        $script:SignInSaved = $true
+      } catch {
+        Warn "Could not turn on automatic sign-in: $($_.Exception.Message)"
+        Warn 'Do it by hand: run netplwiz, untick "Users must enter a user name and password", enter the password.'
+      } finally {
+        $plain = $null
+      }
+    }
+  }
+}
+
 $PolicyKey = if ($IsAdmin) { 'HKLM:\SOFTWARE\Policies\Google\Chrome' } else { 'HKCU:\SOFTWARE\Policies\Google\Chrome' }
 
 # Chrome settings that keep popups and background Chrome out of the way.
@@ -103,6 +249,19 @@ if ($Uninstall) {
   }
   Ok 'Windows tips, set-up reminders and notifications back to normal'
   Say 'Sleep and sign-in settings were left as they are. Change them in Settings > System > Power if needed.'
+  exit 0
+}
+
+# ---------------------------------------------------------------- new password only
+# After the TV account's Windows password changes, automatic sign-in still has
+# the old one and fails at every restart. -NewPassword on its own replaces it.
+if ($NewPassword -and -not $Slug) {
+  Write-Host "`nUpdating automatic sign-in for '$env:USERNAME'"
+  Set-AutoSignIn -Force
+  Write-Host ''
+  if (-not $script:SignInSaved) { exit 1 }
+  Write-Host 'Done. Restart the computer to check it goes straight to the screen.' -ForegroundColor Green
+  Write-Host ''
   exit 0
 }
 
@@ -273,120 +432,7 @@ if ($odPolicy) {
 }
 
 # ---------------------------------------------------------------- 6. signs in by itself
-# After a restart the screen only opens once Windows is signed in. If automatic
-# sign-in is off, the script asks for this account's Windows password (typed
-# hidden, checked, never shown or written to a file) and turns it on the way
-# netplwiz and Sysinternals Autologon do: the password goes in Windows' protected
-# LSA store, not in the registry as text. Enter with no password skips it.
-$WinlogonKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
-$winlogon = Get-ItemProperty $WinlogonKey -ErrorAction SilentlyContinue
-$autoOn   = $winlogon -and "$($winlogon.AutoAdminLogon)" -eq '1'
-$autoUser = if ($winlogon) { "$($winlogon.DefaultUserName)" } else { '' }
-
-if ($autoOn -and $autoUser -and $autoUser -ne $env:USERNAME) {
-  Warn "Windows signs in by itself as '$autoUser', not '$env:USERNAME' (the account this was set up for)."
-  Warn 'The screen won''t open after a restart. Run this again signed in as that account, or change automatic sign-in.'
-} elseif ($autoOn) {
-  Ok 'Windows signs in by itself after a restart'
-} elseif (-not $IsAdmin) {
-  Warn 'Automatic sign-in is off. Run this again in PowerShell opened as administrator to turn it on.'
-} else {
-  Write-Host ''
-  Say "Windows doesn't sign in by itself yet, so after a restart it would wait at the sign-in screen."
-  Say "Type the Windows password for '$env:USERNAME' to turn on automatic sign-in"
-  Say '(hidden as you type; press Enter with nothing typed if the account has no password).'
-  $plain = $null
-  for ($try = 1; $try -le 3; $try++) {
-    $secure = Read-Host '  Password' -AsSecureString
-    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-    try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
-    if (-not $plain) { break }
-    $valid = $null
-    try {
-      Add-Type -AssemblyName System.DirectoryServices.AccountManagement
-      $ctx = New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine')
-      $valid = $ctx.ValidateCredentials($env:USERNAME, $plain)
-      $ctx.Dispose()
-    } catch {}
-    if ($valid -eq $null) {
-      # Couldn't check it with Windows: ask twice instead
-      $secure2 = Read-Host '  Type it again' -AsSecureString
-      $bstr2 = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure2)
-      try { $again = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr2) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr2) }
-      $valid = ($again -ceq $plain); $again = $null
-    }
-    if ($valid) { break }
-    Warn "That password isn't right for '$env:USERNAME'. Try again."
-    $plain = $null
-  }
-
-  if (-not $plain) {
-    Warn 'Automatic sign-in not turned on. If Windows stops at the sign-in screen after a restart,'
-    Warn 'run this again and type the password.'
-  } else {
-    try {
-      if (-not ('CbAutoSignIn' -as [type])) {
-        Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class CbAutoSignIn {
-  [StructLayout(LayoutKind.Sequential)] struct LsaString { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
-  [StructLayout(LayoutKind.Sequential)] struct LsaObjectAttributes { public int Length; public IntPtr RootDirectory; public IntPtr ObjectName; public uint Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
-  [DllImport("advapi32.dll")] static extern uint LsaOpenPolicy(IntPtr system, ref LsaObjectAttributes attrs, uint access, out IntPtr policy);
-  [DllImport("advapi32.dll")] static extern uint LsaStorePrivateData(IntPtr policy, ref LsaString key, ref LsaString data);
-  [DllImport("advapi32.dll")] static extern uint LsaStorePrivateData(IntPtr policy, ref LsaString key, IntPtr data);
-  [DllImport("advapi32.dll")] static extern uint LsaNtStatusToWinError(uint status);
-  [DllImport("advapi32.dll")] static extern uint LsaClose(IntPtr policy);
-  static LsaString Make(string s) {
-    LsaString u = new LsaString();
-    u.Buffer = Marshal.StringToHGlobalUni(s);
-    u.Length = (ushort)(s.Length * 2);
-    u.MaximumLength = (ushort)(s.Length * 2 + 2);
-    return u;
-  }
-  // value null = delete the stored password
-  public static void StoreDefaultPassword(string value) {
-    LsaObjectAttributes attrs = new LsaObjectAttributes();
-    IntPtr policy;
-    uint status = LsaOpenPolicy(IntPtr.Zero, ref attrs, 0x000F0FFF, out policy);
-    if (status != 0) throw new System.ComponentModel.Win32Exception((int)LsaNtStatusToWinError(status));
-    LsaString key = Make("DefaultPassword");
-    try {
-      if (value == null) {
-        LsaStorePrivateData(policy, ref key, IntPtr.Zero);
-      } else {
-        LsaString data = Make(value);
-        try { status = LsaStorePrivateData(policy, ref key, ref data); }
-        finally { Marshal.ZeroFreeGlobalAllocUnicode(data.Buffer); }
-        if (status != 0) throw new System.ComponentModel.Win32Exception((int)LsaNtStatusToWinError(status));
-      }
-    } finally {
-      Marshal.FreeHGlobal(key.Buffer);
-      LsaClose(policy);
-    }
-  }
-}
-'@
-      }
-      [CbAutoSignIn]::StoreDefaultPassword($plain)
-      Set-ItemProperty $WinlogonKey -Name AutoAdminLogon    -Value '1' -Type String
-      Set-ItemProperty $WinlogonKey -Name DefaultUserName   -Value $env:USERNAME -Type String
-      Set-ItemProperty $WinlogonKey -Name DefaultDomainName -Value $env:COMPUTERNAME -Type String
-      # A password left as plain text by an older tool would be used instead; remove it
-      try { Remove-ItemProperty $WinlogonKey -Name DefaultPassword -ErrorAction Stop } catch {}
-      # Newer Windows 11 can block automatic sign-in (and hides netplwiz's checkbox) without this
-      $pwless = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
-      if (-not (Test-Path $pwless)) { New-Item -Path $pwless -Force | Out-Null }
-      Set-ItemProperty $pwless -Name DevicePasswordLessBuildVersion -Value 0 -Type DWord
-      Ok "Automatic sign-in turned on for '$env:USERNAME' (password kept in Windows' protected store)"
-    } catch {
-      Warn "Could not turn on automatic sign-in: $($_.Exception.Message)"
-      Warn 'Do it by hand: run netplwiz, untick "Users must enter a user name and password", enter the password.'
-    } finally {
-      $plain = $null
-    }
-  }
-}
+Set-AutoSignIn -Force:$NewPassword
 
 # ---------------------------------------------------------------- 7. nightly restart (optional)
 if ($NightlyRestart) {

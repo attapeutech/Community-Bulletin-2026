@@ -35,7 +35,7 @@
 
 ## 2026-12-13 summary
 
-- **Every store has exactly one TV, showing its own page** (checked 2026-12-13 1:16 PM Pacific): 76 (Store-10), Chevron, Crossroads 76, Fast Eddies, M&M Mart, Marathon, New Berry Market, SAS Food Mart and Shell (`UZ0yK3`). Exceptions:
+- **Every store has exactly one TV** (checked 2026-12-13 1:16 PM Pacific): 76 (Store-10), Chevron, Crossroads 76, Fast Eddies, M&M Mart, Marathon, New Berry Market, SAS Food Mart and Shell (`UZ0yK3`). Chevron and Crossroads 76 were then found swapped and switched back (below). Exceptions:
   - **Shell at Casino Road:** its TV (`e0803af2`) hasn't checked in since 2026-12-12 9:38 AM Pacific. A signed-in browser on the same connection (`24.19.165.247`) was showing Chevron's page. Remote in to check.
   - **76 Lake Goodwin Store (Store-11):** no TV yet.
 - **Screen setup fixes** (PRs #193, #194, no migration):
@@ -43,8 +43,9 @@
   - **`-NewPassword`** replaces the saved automatic sign-in password. Changing a TV account's password left SAS Food Mart at the lock screen: automatic sign-in kept the old password, and with Windows 11's lockout (about 10 failed tries) even the right password was refused for a while. Typing over remote access with a sticking laptop key made it worse; use the eye icon in the password box to check.
   - **Slugs with `_`** are accepted (store slugs end in a nanoid, which can contain `_` and `-`). M&M Mart's command (`mandm-mart-lIA_zr`) used to stop at "That doesn't look like a store slug" before changing anything.
 - **Mixed-up screens, found and fixed 2026-12-13:**
-  - The computer named "Chevron" in Chrome Remote Desktop (now "Store 9") had been opened on Crossroads 76's page and was the screen assigned as **Crossroads 76's TV since 2026-12-07**, so Crossroads' ads and views since then came from the TV at **Chevron**. It's now Chevron's TV (`3cd56d76`, `50.251.240.42`).
-  - Crossroads 76's real computer ("Store 8", `63b292e3`, `67.185.220.65`) was signed in to the site, so it never assigned itself. Now assigned and signed out.
+  - **Chevron and Crossroads 76:** the Chrome Remote Desktop names were misleading, and the two stores' TVs were briefly assigned the wrong way round on 2026-12-13 (about 12:05 PM until the swap back that afternoon). A photo of the TV inside Crossroads 76 settled it. **The real mapping:**
+    - **Crossroads 76** = `3cd56d76`, connection `50.251.240.42` ("Store 9" in Chrome Remote Desktop). It has been Crossroads 76's TV since 2026-12-07, so Crossroads' views since then are right.
+    - **Chevron** = `63b292e3`, connection `67.185.220.65` ("Store 8"). It had been opened on Crossroads 76's page and signed in to the site, so it never assigned itself. Each should be rerun with its own store's command so it starts on the right page.
   - Store 10's computer (`90e384a4`, `73.239.110.208`) had been set up with **Chevron's** command and had assigned itself as Chevron's TV on 2026-12-12. It now shows 76 (Store-10) and is assigned there.
   - M&M Mart's computer was rerun with **Marathon's** command on 2026-12-13 about 10:30 AM, so it showed Marathon's ads. Its TV used to run in Edge (`311e9a0e`, now unassigned); the Chrome kiosk (`f38bcb22`) is now assigned as M&M Mart TV and switches itself to M&M Mart's page. **Its startup shortcut still points at Marathon**: it shows Marathon's page for about a minute after each restart until the assignment switches it. Run M&M Mart's command on it when it's reachable. It wasn't in the Chrome Remote Desktop list under an obvious name.
 - **Lessons for setting up screens** (also in "Store TV computers (kiosk setup)"):
@@ -105,7 +106,7 @@
 - **People can change their own email** (PR #180, no migration): Account → Change email. See "Changing your email" below.
 - **A new store's TV assigns and names itself** (PR #181, migration `0036_auto_assign_screens` applied, deployed). See "Remote screen setup".
 - **Store owner picker** (admins): All Locations → Manage → Edit Location → Store owner. Lists store-owner and admin accounts. The new owner earns on new payments only; recorded earnings don't move.
-- **Crossroads 76** (#Store-8, 5200 172nd St NE, Arlington, 9.3% tax, 50% share) is the store first added as **76 Gas Station**. The owner had applied more than once, which left duplicate stores; the extras were deleted and this one is under the account they use. Its screen address is still `/display/76-gas-station-kTugzK`, so don't change the TV. The owner's "Poster ad" is live and free. Its TV is assigned as "Crossroads 76 TV" (`3cd56d76…`), and views are counting (checked 2026-12-06). **Correction 2026-12-13:** `3cd56d76` turned out to be the computer at Chevron; Crossroads 76's TV is now `63b292e3`.
+- **Crossroads 76** (#Store-8, 5200 172nd St NE, Arlington, 9.3% tax, 50% share) is the store first added as **76 Gas Station**. The owner had applied more than once, which left duplicate stores; the extras were deleted and this one is under the account they use. Its screen address is still `/display/76-gas-station-kTugzK`, so don't change the TV. The owner's "Poster ad" is live and free. Its TV is assigned as "Crossroads 76 TV" (`3cd56d76…`), and views are counting (checked 2026-12-06; confirmed by a photo of the store's TV on 2026-12-13).
 - **Fix:** denial emails no longer promise a "$0.00 refund" for ads that were never paid.
 - **Still open** (the 2026-11-26 list below also applies)
   - **Shell:** someone is signed in on the browser assigned as its TV. If it is the TV, sign out there.
@@ -712,7 +713,7 @@ Context: after two weeks of door-knocking, store owners and advertisers are inte
 - **Leaving kiosk mode:** Alt+F4. Run the command again, or restart, to bring it back.
 - **Password changed?** Run the store's command with `-NewPassword` added (or the script with only `-NewPassword`) and type the new password, or the TV stops at the lock screen after the next restart.
 - **Copy the command on your own computer** and paste it through Chrome Remote Desktop, rather than signing in to the site on the TV computer.
-- **Which store is this computer at?** `Invoke-RestMethod https://api.ipify.org` prints its internet address; compare with the IPs in Admin → Screens. Chrome Remote Desktop names have been wrong before.
+- **Which store is this computer at?** `Invoke-RestMethod https://api.ipify.org` prints its internet address; compare with the IPs in Admin → Screens. Chrome Remote Desktop names have been wrong before, and an IP only shows which computers share a connection, so when in doubt check the store's TV in person or with a photo (the bottom bar names the store).
 - **Assigning:** an assigned screen goes to its store's page within a minute, whatever it opened. The one-click "This is the <Store> TV" button names the store it's currently showing; to assign it elsewhere, use the dropdown and Save. Unassign a store's old screen when its TV is replaced (e.g. after moving from Edge to the Chrome kiosk, the device id changes).
 - **Undo:** the same command with `-Uninstall` in place of `-StartNow -NightlyRestart 04:00`. It puts back Chrome's settings, Windows reminders and OneDrive; sleep and automatic sign-in are left as they are (turn sign-in off in netplwiz).
 - **Moving a TV to another store:** run the command from the new store's page.

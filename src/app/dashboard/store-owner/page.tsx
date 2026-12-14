@@ -6,6 +6,7 @@ import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { latestApplicationFor } from "@/lib/partner-applications";
 import { ApplicationStatus } from "@/components/partners/ApplicationStatus";
+import { LocationsFilter } from "./LocationsFilter";
 import { AD_PRICE_CENTS, DEFAULT_SHARE_RATE_BPS, MIN_PRICE_PER_RUN_CENTS, MAX_PRICE_PER_RUN_CENTS, MAX_SHARE_RATE_BPS } from "@/types";
 
 const ACCENT = "#1A3A5C";
@@ -171,13 +172,20 @@ export default async function StoreOwnerPage({ searchParams }: { searchParams: P
           </Link>
         </div>
       ) : (
-        <div style={{ display: "grid", gap: 16 }}>
-          {locs.map((loc) => {
+        <LocationsFilter
+          showStatus={isAdmin}
+          items={locs.map((loc) => {
             const earningsCents = earningsMap[loc.id] ?? 0;
             const activeAds = adCountMap[loc.id] ?? 0;
+            // What the quick filter matches: name, store #, address, city, state, zip, category, slug, owner (admins)
+            const text = [
+              loc.storeName, loc.storeNumber, loc.storeNumber && `#${loc.storeNumber.replace(/^#/, "")}`, loc.displayName,
+              loc.addressLine1, loc.city.name, loc.state.code, loc.postalCode.code, loc.category, loc.slug,
+              isAdmin && loc.storeOwner.name,
+            ].filter(Boolean).join(" ").toLowerCase();
 
-            return (
-              <div key={loc.id} className="p-4 sm:px-6 sm:py-5" style={{ background: "var(--cb-surface)", borderRadius: 12, border: "1px solid var(--cb-line)" }}>
+            return { id: loc.id, text, active: loc.isActive, node: (
+              <div className="p-4 sm:px-6 sm:py-5" style={{ background: "var(--cb-surface)", borderRadius: 12, border: "1px solid var(--cb-line)" }}>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
                   {/* Logo or icon */}
                   <div style={{ width: 52, height: 52, borderRadius: 12, background: "#F0F7FF", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }}>
@@ -257,9 +265,9 @@ export default async function StoreOwnerPage({ searchParams }: { searchParams: P
                   </div>
                 </div>
               </div>
-            );
+            ) };
           })}
-        </div>
+        />
       )}
     </div>
   );

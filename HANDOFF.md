@@ -1,4 +1,4 @@
-# Handoff: 2026-10-22 (updated 2026-12-13)
+# Handoff: 2026-10-22 (updated 2026-12-14)
 
 ## Where things stand
 
@@ -32,6 +32,28 @@
   - `LeaveFrame` (`src/components/layout/LeaveFrame.tsx`, in the root layout) moves any non-display page out of a frame
   - before this, tapping Home inside the Live Ads full-screen view loaded the site inside the iframe, where Stripe checkout can't open
 - **This computer** (the second dev machine) was synced to `main`. Its `.env.local` now uses `sslmode=verify-full`, but it still lacks the Google sign-in variables.
+
+## 2026-12-14 summary
+
+- **Stripe account switch: waiting on the EIN and bank account** from the business partner. No code change is needed for the switch.
+  - **New account:** **AdsEZ LLC** (`acct_1UeQNsFFPzvm9Fc7`). Verified on 2026-12-14, but the EIN and bank account aren't in yet. Don't switch before both are in: without an EIN Stripe pauses payouts or charges after a limit (the old account's 2026-11-27 trap), and without a bank account the money can't be paid out.
+  - **Stripe's Setup guide:** only **Verify your account** matters. Skip "Set up payments" and products (the app makes its own Checkout with `price_data`), invoices, Treasury and the Stripe plan. **Leave Stripe Tax off:** the app adds each store's WA sales tax itself, so Stripe Tax would charge it twice.
+  - **Can be done now:** Connect set up as before (platform, Express accounts, Stripe-hosted onboarding) with the **platform profile** finished (that's what blocked direct deposits on the old account), and Public details: business name and statement descriptor "Community Bulletin", support email and phone.
+  - **No old-account fallback** (decided 2026-12-14): the old account has had only one real Stripe customer (Cemitas Tepeaca at Fast Eddies). Their ad has ended and won't renew, and Fast Eddies is admin-owned, so no store earnings are owed from it. After the switch:
+    - A refund of an old payment must be done in the **old** dashboard. In the app, cancelling such an ad shows "refund pending", because the app only reaches the new account.
+    - Any fee lookup for an old payment that's still missing (the daily job) just logs an error.
+  - **Switch day:**
+    1. In the new account (live): add the EIN and bank, and finish Connect and its platform profile if not done.
+    2. **Webhooks** (Developers → Webhooks, live):
+       - payments: `https://communitybulletin.com/api/payments/stripe/webhook`, with events `checkout.session.completed` and `checkout.session.async_payment_succeeded` ("Your account");
+       - Connect: `https://communitybulletin.com/api/payments/stripe/connect-webhook`, with event `account.updated` ("Connected accounts").
+    3. At a quiet time, first check the **old** dashboard for open checkouts or payments still processing (a late payment would come through the old account's webhook, which the app would no longer accept).
+    4. In Coolify, replace `STRIPE_SECRET_KEY` (live secret key), `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET` (each webhook's signing secret), then Redeploy. No publishable key is used. `STRIPE_CONNECT_ENABLED=true` stays.
+    5. Test: a $1 ad on a test store, then refund it from the Admin Panel; "Get paid by direct deposit" on a store owner account; and check both webhooks' deliveries return 200.
+    6. Keep the **old account** open, for any refund of that one old payment.
+  - **First payouts:** store-owner payouts on the 15th come from the **new** account's balance, which starts at $0. That's fine for now, since no store earnings came from the old account.
+  - **This computer's `.env.local`** can later use the new account's **sandbox** test keys, so local test payments land in the new account's sandbox.
+- This computer was synced to `main` (71 commits from the other dev machine, PRs #166–#197). No migrations today; Neon is still through `0036`.
 
 ## 2026-12-13 summary
 
@@ -827,12 +849,12 @@ Ideas not built yet: printable QR labels per device (scan → its record), offli
 
 ## To do
 
-- [ ] **Stripe: enter the EIN** (Dashboard → Settings → Business → Account status → "Provide a tax ID for Bulletin Board"). If it's missing, payouts to our bank pause on 2026-11-27 or after $600 in volume.
+- [ ] **Stripe account switch** (see the 2026-12-14 summary): waiting on the **EIN and bank account** from the business partner. Then the webhooks, the three keys in Coolify, and the tests. The old account's EIN to-do no longer matters once switched.
 - [ ] Watch for the email saying Stripe's account review is complete (it said 2–3 days on 2026-10-27).
 - [ ] In Stripe → Webhooks (live), check that deliveries to `/api/payments/stripe/webhook` succeed. The test payment was recorded; confirm the webhook also returned 200, not only the browser confirm call.
 - [ ] Optional: turn off Link's **Bank** and **Klarna** options in Stripe (Settings → Payment methods) to keep checkout to cards. Bank payments work, but the advertiser sees "payment not confirmed" until the payment clears.
 - [ ] **Local checkouts:** local `.env.local` (test keys) points at the production database, so a local test checkout would create a fake "paid" ad and owner earnings in production. Avoid local test checkouts, or set up a Neon branch for local development.
-- [ ] **Stripe: add the business bank account** (Home → Add bank), once the business partner provides it. Card revenue stays in the Stripe balance until then; direct deposits are paid from that balance, so they don't depend on it.
+- [ ] **Stripe, new account:** set up Connect (platform, Express, Stripe-hosted onboarding) and finish its **platform profile**; set Public details ("Community Bulletin", support email and phone). Can be done before the EIN arrives.
 - [ ] **Direct deposits, remaining:**
   1. Partner sign-off on direct deposits and Stripe's costs.
   2. Store owner agreement: the direct-deposit wording (6.3, 6.4, 6.6) and 50% share are now in the [full agreement](https://claude.ai/artifact/D7zij44Lef7iLjq1QQjCqX). Fill in the blanks and the legal entity, then partner and attorney review (especially 6.3 and 6.4). The agreement lives outside the app.

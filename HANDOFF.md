@@ -54,6 +54,11 @@
   - **First payouts:** store-owner payouts on the 15th come from the **new** account's balance, which starts at $0. That's fine for now, since no store earnings came from the old account.
   - **This computer's `.env.local`** can later use the new account's **sandbox** test keys, so local test payments land in the new account's sandbox.
 - This computer was synced to `main` (71 commits from the other dev machine, PRs #166–#197). No migrations today; Neon is still through `0036`.
+- **Locations list: quick filter and pagination** (PR #200, deployed and working). On Dashboard → Locations (`/dashboard/store-owner`):
+  - A search box matches store name, store #, address, city, state, zip, category and display slug, plus the store owner's name for admins. With several words, every word must match.
+  - Admins get an **All / Active / Inactive (n)** switch, shown only when some locations are inactive.
+  - 10 cards a page (Prev / page numbers / Next). Changing the filter or status goes back to page 1.
+  - The filter bar is hidden when there's only one location. Filtering and paging run in the browser: `src/app/dashboard/store-owner/LocationsFilter.tsx` gets the cards already rendered by `page.tsx`. No API or migration change.
 
 ## 2026-12-13 summary
 

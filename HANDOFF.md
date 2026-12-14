@@ -36,7 +36,7 @@
 ## 2026-12-14 summary
 
 - **Stripe account switch: waiting on the EIN and bank account** from the business partner. No code change is needed for the switch.
-  - **New account:** **AdsEZ LLC** (`acct_1UeQNsFFPzvm9Fc7`). Verified on 2026-12-14, but the EIN and bank account aren't in yet. Don't switch before both are in: without an EIN Stripe pauses payouts or charges after a limit (the old account's 2026-11-27 trap), and without a bank account the money can't be paid out.
+  - **New account:** **AdsEZ LLC** (live `acct_1UeQto2a3Y3WcDFR`; its sandbox is `acct_1UeQNsFFPzvm9Fc7`). Verified on 2026-12-14, but the EIN and bank account aren't in yet. Don't switch before both are in: without an EIN Stripe pauses payouts or charges after a limit (the old account's 2026-11-27 trap), and without a bank account the money can't be paid out.
   - **Stripe's Setup guide:** only **Verify your account** matters. Skip "Set up payments" and products (the app makes its own Checkout with `price_data`), invoices, Treasury and the Stripe plan. **Leave Stripe Tax off:** the app adds each store's WA sales tax itself, so Stripe Tax would charge it twice.
   - **Can be done now:** Connect set up as before (platform, Express accounts, Stripe-hosted onboarding) with the **platform profile** finished (that's what blocked direct deposits on the old account), and Public details: business name and statement descriptor "Community Bulletin", support email and phone.
   - **No old-account fallback** (decided 2026-12-14): the old account has had only one real Stripe customer (Cemitas Tepeaca at Fast Eddies). Their ad has ended and won't renew, and Fast Eddies is admin-owned, so no store earnings are owed from it. After the switch:

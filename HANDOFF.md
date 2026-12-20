@@ -1,4 +1,4 @@
-# Handoff: 2026-10-22 (updated 2026-12-14)
+# Handoff: 2026-10-22 (updated 2026-12-18)
 
 ## Where things stand
 
@@ -33,9 +33,23 @@
   - before this, tapping Home inside the Live Ads full-screen view loaded the site inside the iframe, where Stripe checkout can't open
 - **This computer** (the second dev machine) was synced to `main`. Its `.env.local` now uses `sslmode=verify-full`, but it still lacks the Google sign-in variables.
 
+## 2026-12-18 summary
+
+- **Stripe is switched to the new account** (**AdsEZ LLC**, live `acct_1UeQto2a3Y3WcDFR`). Coolify has its live `STRIPE_SECRET_KEY` (Full access; "except sensitive" would block Connect and transfers), `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`. No code change. The 2026-12-14 "Switch day" steps are done except the Connect test.
+  - **Webhooks** (live): "Community Bulletin payments" (`/api/payments/stripe/webhook`, Your account, 2 events) and "Community Bulletin direct deposit" (`/api/payments/stripe/connect-webhook`, Connected accounts, `account.updated`).
+  - **Activation snags:** the first live Pay failed with Stripe `testmode_charges_only`. Payments and Payouts were **paused** (since 2026-11-21) until the representative's full ID number (SSN) was given under Settings → Business → Account status; it then showed **Enabled**. The dashboard had also been open in **sandbox**, where profile review and Connect onboarding can't be done; check the mode toggle first.
+  - **Live test passed (2026-12-18, 8:42 PM Pacific):** "15% OFF Lao History Book", $110.50 ($100 + $10.50 WA tax), recorded paid, webhook delivery 200. Cancelled in the Admin Panel 8:50 PM: refund `re_…` recorded, ad cancelled and refunded.
+  - **Old account** (Bulletin Board `acct_1QVftJIAfIVqJj1P`): its only Stripe payment is the 2026-11-13 $100 (Free Pepsi Cemitas, ended). Any refund of it must be done in the old dashboard. 0 owners had a `stripe_account_id` and there were 0 Stripe payouts, so nothing else carries over.
+- **Connect: not finished, so direct deposit still doesn't work** (ad payments do).
+  - In the **sandbox**, "Set up Connect" is done with business model **"You collect payments and pay recipients"** (our flow: Express accounts with only `transfers`, paid by `transfers.create`; not "merchants collect payments directly"). Stripe also made a sandbox demo "Test connected account" ($100, Stripe Test Bank); ignore it.
+  - In **live**, Connect → Connected accounts still said "Connect setup almost complete", and Settings → Connect → Platform profile said "Onboarding incomplete" (Funds flow showed "Sellers will collect payments directly", Dashboard "Stripe Dashboard"). "View onboarding" there asked to switch to sandbox.
+  - **Next:** in live mode, see whether "almost complete" is gone; if not, finish Setup guide → "Set up your live account". Expected platform profile: platform collects payments and pays recipients, Express Dashboard, platform responsible for negative balances. Then a store owner (or a test owner) clicks **Get paid by direct deposit**; check the owner's `stripe_account_id` is saved and the Connect webhook delivers 200. Don't create connected accounts by hand in the dashboard; the app creates them.
+  - Connect branding (Settings → Connect → Onboarding interface → Branding): Community Bulletin icon and logo, navy `#1A3A5C`, coral `#E8563A`; support email shown.
+- **Later:** this computer's `.env.local` can get the new account's **sandbox** keys (it points at the production database, so never live keys).
+
 ## 2026-12-14 summary
 
-- **Stripe account switch: waiting on the EIN and bank account** from the business partner. No code change is needed for the switch.
+- **Stripe account switch: waiting on the EIN and bank account** from the business partner (done on 2026-12-18, see above). No code change is needed for the switch.
   - **New account:** **AdsEZ LLC** (live `acct_1UeQto2a3Y3WcDFR`; its sandbox is `acct_1UeQNsFFPzvm9Fc7`). Verified on 2026-12-14, but the EIN and bank account aren't in yet. Don't switch before both are in: without an EIN Stripe pauses payouts or charges after a limit (the old account's 2026-11-27 trap), and without a bank account the money can't be paid out.
   - **Stripe's Setup guide:** only **Verify your account** matters. Skip "Set up payments" and products (the app makes its own Checkout with `price_data`), invoices, Treasury and the Stripe plan. **Leave Stripe Tax off:** the app adds each store's WA sales tax itself, so Stripe Tax would charge it twice.
   - **Can be done now:** Connect set up as before (platform, Express accounts, Stripe-hosted onboarding) with the **platform profile** finished (that's what blocked direct deposits on the old account), and Public details: business name and statement descriptor "Community Bulletin", support email and phone.

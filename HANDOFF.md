@@ -1,4 +1,4 @@
-# Handoff: 2026-10-22 (updated 2026-12-18)
+# Handoff: 2026-10-22 (updated 2026-12-20)
 
 ## Where things stand
 
@@ -32,6 +32,17 @@
   - `LeaveFrame` (`src/components/layout/LeaveFrame.tsx`, in the root layout) moves any non-display page out of a frame
   - before this, tapping Home inside the Live Ads full-screen view loaded the site inside the iframe, where Stripe checkout can't open
 - **This computer** (the second dev machine) was synced to `main`. Its `.env.local` now uses `sslmode=verify-full`, but it still lacks the Google sign-in variables.
+
+## 2026-12-20 summary
+
+- **Community ads** (PR #203, migration `0037_community_ads` applied to Neon: 38 migrations; deployed). Admins post an ad for a nonprofit at no charge, running until an event date.
+  - **How:** Post a New Ad → Review step → tick **Post as a community ad** (admins only) → Organization + **Runs until** → **Post community ad**. Then **Approve community ad** in the Admin Panel or Review Ads.
+  - **Stored** as payment status `free` with `ads.community_org` set (the organization). So, like an owner's free ad, it only fills screen spots paying advertisers haven't taken (`onScreen`), has no payment row, and stays out of Revenue, Earnings and Sales Tax. The advertiser on record is the admin who posted it.
+  - **Rules** (`src/lib/free-ads.ts`): ends at 11:59 PM Pacific on the picked date (`endOfPacificDay`), at most `MAX_COMMUNITY_AD_DAYS` (180) ahead; up to `MAX_COMMUNITY_ADS_PER_STORE` (2) per store, running or waiting, separate from the owner's 3 free ads (`freeAdSpots` and the owner limit ignore community ads); never extended by the daily job; renewing is refused (post a new one); no approval notice or email. Admin Panel badge "Community · no charge" with the organization's name.
+  - Also: the public ad page and My Ads now format dates in Pacific time (the server could show a late-evening end date as the next day).
+  - Tested: type check, build, and 11 logic checks on an in-memory PGlite copy (dates, limits, owner limit unaffected, no extension, on screen). The form itself was first used live for the ad below.
+  - **First one:** **Believe In Me** ("A Place to Call Home", a free holiday gingerbread-house activity for young people) at **Marathon**, approved 2026-12-20 5:34 PM Pacific, runs until **2026-12-31** 11:59 PM Pacific. Own design (1920×1080 flyer made from the nonprofit's photos), QR code on with their website. It was the only ad running at Marathon, and Marathon's screen checked in 3 minutes after approval. Its name was left as the default "Poster ad"; rename it in the Admin Panel (Edit) to find it easily.
+- **Stripe (from 2026-12-18) still open:** Connect in live mode. See the 2026-12-18 "Next" steps.
 
 ## 2026-12-18 summary
 

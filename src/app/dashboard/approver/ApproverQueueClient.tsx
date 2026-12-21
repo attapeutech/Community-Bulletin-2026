@@ -25,6 +25,8 @@ type Ad = {
   showQr?: boolean;
   status: string;
   paymentStatus: string;
+  communityOrg?: string | null;   // a community ad (no charge) for this nonprofit
+  endedAt?: string;
   createdAt: string;
   contactPhone:   string | null;
   contactAddress: string | null;
@@ -284,7 +286,9 @@ export default function ApproverQueueClient({ initialAds }: { initialAds: Ad[] }
                 <div><span className="text-[#5B7D96]">Location: </span>{selected.location.storeName}</div>
                 <div><span className="text-[#5B7D96]">Address: </span>{selected.location.addressLine1}{selected.location.addressLine2 ? `, ${selected.location.addressLine2}` : ""}, {selected.location.cityName}, {selected.location.stateCode} {selected.location.postalCode}</div>
                 <div><span className="text-[#5B7D96]">Submitted by: </span>{selected.user.name} ({selected.user.email})</div>
-                {selected.paymentStatus === "free" && <div><span className="text-[#5B7D96]">Payment: </span><b className="text-sky-800">Free · store owner</b> (their own store)</div>}
+                {selected.paymentStatus === "free" && (selected.communityOrg
+                  ? <div><span className="text-[#5B7D96]">Payment: </span><b className="text-teal-800">Community ad · no charge</b> for {selected.communityOrg}, until {selected.endedAt ? fmtLong(selected.endedAt) : "its end date"}</div>
+                  : <div><span className="text-[#5B7D96]">Payment: </span><b className="text-sky-800">Free · store owner</b> (their own store)</div>)}
                 <div>
                   <span className="text-[#5B7D96]">Submitted: </span>
                   {new Date(selected.createdAt).toLocaleDateString("en-US", { dateStyle: "long" })}
@@ -326,6 +330,8 @@ export default function ApproverQueueClient({ initialAds }: { initialAds: Ad[] }
                   <p className="text-[13px] text-green-800 mb-3">
                     {selected.swap
                       ? `This version replaces "${selected.swap.title}" on the screen right away. It still ends ${fmtLong(selected.swap.endedAt)}; no payment. The advertiser will be notified.`
+                      : selected.communityOrg
+                      ? `This community ad will go live immediately until ${selected.endedAt ? fmtLong(selected.endedAt) : "its end date"}, in spots paying advertisers haven't taken. No charge.`
                       : selected.paymentStatus === "free"
                       ? "This ad will go live immediately and keep running while the store has open spots. The store owner will be notified."
                       : "This ad will go live immediately for 4 weeks (28 days). The advertiser will be notified."}

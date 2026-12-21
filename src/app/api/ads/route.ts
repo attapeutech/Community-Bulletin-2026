@@ -4,9 +4,9 @@ import { db } from "@/lib/db/client";
 import { adOrders, ads, demos, locations, users } from "@/lib/db/schema";
 import { requireAuth } from "@/lib/auth/session";
 import { eq, and, gt, inArray } from "drizzle-orm";
-import { AD_DURATION_DAYS, MAX_FREE_ADS_PER_STORE } from "@/types";
+import { AD_DURATION_DAYS, MAX_COMMUNITY_ADS_PER_STORE, MAX_FREE_ADS_PER_STORE } from "@/types";
 import { addDays } from "date-fns";
-import { freeAdSpots } from "@/lib/free-ads";
+import { communityAdCounts, communityEndError, endOfPacificDay, freeAdSpots } from "@/lib/free-ads";
 import { notifyFreeAdToReview } from "@/lib/notifications";
 import { pushDashboardUpdate } from "@/lib/socket/notify";
 import { AD_TEMPLATES, posterFields, saleTemplateSchema, saleTitle } from "@/lib/ad-templates";
@@ -34,6 +34,11 @@ const createAdSchema = z.object({
   demoId: z.string().uuid().optional(),
   // Admin only: post for the store's owner. The ad is theirs, free, and waits for review like one they posted
   forOwnerId: z.string().uuid().optional(),
+  // Admin only: a community ad for a nonprofit, at no charge, until the end of endsOn (Pacific). Waits for review.
+  community: z.object({
+    org: z.string().trim().min(2, "Enter the organization's name").max(100),
+    endsOn: z.string(),   // YYYY-MM-DD
+  }).optional(),
   // Built-in template drawn by the screen (the image is then the template's photo)
   template: z.enum(AD_TEMPLATES).optional(),
   templateData: z.unknown().optional(),
@@ -58,6 +63,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: "An ad for a store owner goes to one store, and can't be a test or demo ad" }, { status: 422 });
       }
       userId = data.forOwnerId;
+    }
+    if (data.community) {
+      if ((session.user as any).role !== "admin") {
+        return NextResponse.json({ success: false, error: "Only admins can post community ads" }, { status: 403 });
+      }
+      if (data.isTest || data.demoId || data.forOwnerId) {
+        return NextResponse.json({ success: false, error: "A community ad can't also be a test, demo or store-owner ad" }, { status: 422 });
+      }
+      const dateError = communityEndError(data.community.endsOn);
+      if (dateError) return NextResponse.json({ success: false, error: dateError }, { status: 422 });
     }
     // Demo ad: the demo must still be open, and the ad goes on the demo's store until its link expires
     let demo: { id: string; locationId: string; expiresAt: Date } | null = null;
@@ -102,7 +117,17 @@ export async function POST(req: NextRequest) {
     }
     const slugOf = new Map(found.map((l) => [l.id, l.slug]));
     // A store owner's ad at their own store skips payment, while they have free ads left there
-    const freeSpots = data.isTest ? new Map<string, number>() : await freeAdSpots(userId);
+    const freeSpots = data.isTest || data.community ? new Map<string, number>() : await freeAdSpots(userId);
+    if (data.community) {
+      const used = await communityAdCounts(storeIds);
+      const full = found.filter((l) => (used.get(l.id) ?? 0) >= MAX_COMMUNITY_ADS_PER_STORE);
+      if (full.length > 0) {
+        return NextResponse.json({
+          success: false,
+          error: `${full.map((l) => l.storeName).join(", ")} already ${full.length > 1 ? "have" : "has"} ${MAX_COMMUNITY_ADS_PER_STORE} community ads running or waiting for review. End one first.`,
+        }, { status: 409 });
+      }
+    }
     if (data.forOwnerId) {
       const left = freeSpots.get(data.locationId);
       if (!left) {
@@ -133,7 +158,8 @@ export async function POST(req: NextRequest) {
         // Test ads are approved straight away but stay unpaid, so every "paid ads" query (store screens,
         // Live Ads, the public ad page, earnings) ignores them; only display previews include them
         status: (data.isTest ? "approved" : "pending") as "approved" | "pending",
-        paymentStatus: ((freeSpots.get(storeId) ?? 0) > 0 ? "free" : "unpaid") as "free" | "unpaid",
+        paymentStatus: (data.community || (freeSpots.get(storeId) ?? 0) > 0 ? "free" : "unpaid") as "free" | "unpaid",
+        communityOrg: data.community?.org ?? null,
         isTest: data.isTest ?? false,
         demoId: demo?.id ?? null,
         template: data.template ?? null,
@@ -141,7 +167,7 @@ export async function POST(req: NextRequest) {
         reviewedBy: data.isTest ? userId : null,
         reviewedAt: data.isTest ? now : null,
         startedAt: now,
-        endedAt: demo ? demo.expiresAt : addDays(now, AD_DURATION_DAYS),
+        endedAt: demo ? demo.expiresAt : data.community ? endOfPacificDay(data.community.endsOn) : addDays(now, AD_DURATION_DAYS),
         displayOrder: 0,
         contactPhone:   data.contactPhone   ?? null,
         contactAddress: data.contactAddress ?? null,
@@ -162,7 +188,7 @@ export async function POST(req: NextRequest) {
     if (data.contactPhone   !== undefined) contactUpdate.defaultPhone   = data.contactPhone   || null;
     if (data.contactAddress !== undefined) contactUpdate.defaultAddress = data.contactAddress || null;
     if (data.contactWebsite !== undefined) contactUpdate.defaultWebsite = data.contactWebsite || null;
-    if (!demo && !data.forOwnerId && Object.keys(contactUpdate).length > 0) {
+    if (!demo && !data.forOwnerId && !data.community && Object.keys(contactUpdate).length > 0) {
       await db.update(users).set(contactUpdate).where(eq(users.id, userId)).catch(console.error);
     }
 
@@ -171,8 +197,9 @@ export async function POST(req: NextRequest) {
       for (const a of created) pushDashboardUpdate({ adId: a.id, status: "pending", locationSlug: slugOf.get(a.locationId)! }).catch(console.error);
     }
 
-    // Free ads go straight to review (paid ones are announced when the payment comes in)
-    const free = created.filter((a) => a.paymentStatus === "free");
+    // Free ads go straight to review (paid ones are announced when the payment comes in).
+    // Not community ads: the admin who posted one approves it next.
+    const free = created.filter((a) => a.paymentStatus === "free" && !a.communityOrg);
     for (const a of free) await notifyFreeAdToReview(a.id, a.title, found.find((l) => l.id === a.locationId)!.storeName);
 
     // payAdId: where to pay for what isn't free (null = nothing to pay)

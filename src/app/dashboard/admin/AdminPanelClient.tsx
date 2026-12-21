@@ -38,10 +38,11 @@ const PAYMENT_BADGE: Record<string, { label: string; cls: string; dot: string }>
   refunded:       { label: "Refunded",       cls: "bg-violet-50 text-violet-700 border-violet-200", dot: "bg-violet-400" },
   failed:         { label: "Payment failed", cls: "bg-red-50 text-red-800 border-red-300", dot: "bg-red-500" },
   free:           { label: "Free · store owner", cls: "bg-sky-50 text-sky-800 border-sky-300", dot: "bg-sky-500" },
+  community:      { label: "Community · no charge", cls: "bg-teal-50 text-teal-800 border-teal-300", dot: "bg-teal-500" },
 };
 
-function PaymentBadge({ status }: { status: string }) {
-  const b = PAYMENT_BADGE[status] ?? { label: status, cls: "bg-slate-50 text-slate-600 border-slate-200", dot: "bg-slate-400" };
+function PaymentBadge({ status, community }: { status: string; community?: boolean }) {
+  const b = PAYMENT_BADGE[community && status === "free" ? "community" : status] ?? { label: status, cls: "bg-slate-50 text-slate-600 border-slate-200", dot: "bg-slate-400" };
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-[11px] font-semibold border rounded-full px-2.5 py-0.5", b.cls)}>
       <span className={cn("inline-block w-1.5 h-1.5 rounded-full", b.dot)} aria-hidden="true" />
@@ -98,6 +99,7 @@ type Ad = {
   imageUrl: string;
   status: string;
   paymentStatus: string;
+  communityOrg: string | null;   // a community ad, posted free for this nonprofit
   reviewNote: string | null;
   startedAt: string;
   endedAt: string;
@@ -694,9 +696,12 @@ export default function AdminPanelClient({
     }
   }
 
-  // A store owner's ad at their own store: live with no payment
+  // A store owner's ad at their own store, or a community ad: live with no payment
   async function approveFree(ad: Ad) {
-    if (!window.confirm(`Approve "${ad.title}" free for ${ad.user.name} at ${ad.location.storeName}?\n\nNo payment. It goes live now and keeps running while the store has open spots.`)) return;
+    const ends = new Date(ad.endedAt).toLocaleDateString("en-US", { dateStyle: "medium" });
+    if (!window.confirm(ad.communityOrg
+      ? `Approve the community ad "${ad.title}" for ${ad.communityOrg} at ${ad.location.storeName}?\n\nNo charge. It goes live now until ${ends}, in spots paying advertisers haven't taken.`
+      : `Approve "${ad.title}" free for ${ad.user.name} at ${ad.location.storeName}?\n\nNo payment. It goes live now and keeps running while the store has open spots.`)) return;
     setOverriding(ad.id);
     try {
       const res = await fetch(`/api/admin/ads/${ad.id}/approve-free`, { method: "POST" });
@@ -704,7 +709,7 @@ export default function AdminPanelClient({
       if (!json?.success) throw new Error(json?.error ?? "Couldn't approve the ad");
       setAds(prev => prev.map(a => a.id === ad.id ? { ...a, ...json.data, reviewNote: null } : a));
       setPayLink(p => (p?.adId === ad.id ? null : p));
-      toast.success("Approved free. The ad is live.");
+      toast.success(ad.communityOrg ? "Community ad approved. It's live." : "Approved free. The ad is live.");
     } catch (e: any) {
       toast.error(e.message, { duration: 10000 });
     } finally {
@@ -1224,8 +1229,11 @@ export default function AdminPanelClient({
                           <Badge variant="outline" className={cn("text-[11px] font-semibold px-2.5 py-0.5 rounded-full", statusClass)}>
                             {ad.status.charAt(0).toUpperCase() + ad.status.slice(1)}
                           </Badge>
-                          <PaymentBadge status={ad.paymentStatus} />
+                          <PaymentBadge status={ad.paymentStatus} community={!!ad.communityOrg} />
                         </div>
+                        {ad.communityOrg && (
+                          <div className="text-xs text-teal-800 mb-0.5">For <span className="font-semibold">{ad.communityOrg}</span> (community ad)</div>
+                        )}
                         <div className="text-xs text-[#4A6B82] mb-0.5 flex items-center gap-1 flex-wrap">
                           <button
                             onClick={() => setAdSearch(ad.user.email)}
@@ -1240,7 +1248,7 @@ export default function AdminPanelClient({
                           <div className="text-[11px] text-[#4A6B82] mb-0.5">
                             {ad.status === "approved" ? "Runs" : "Ran"}{" "}
                             {new Date(ad.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                            {ad.status === "approved" && ad.paymentStatus === "free"
+                            {ad.status === "approved" && ad.paymentStatus === "free" && !ad.communityOrg
                               ? " on, while the store has open spots"
                               : <>{" – "}{new Date(ad.endedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</>}
                           </div>
@@ -1319,16 +1327,16 @@ export default function AdminPanelClient({
                               );
                             })}
                           {ad.status === "pending" && (ad.paymentStatus === "unpaid" || ad.paymentStatus === "free")
-                            && (ad.user.role === "store_owner" || ad.user.id === ad.location.storeOwnerId) && (
+                            && (ad.communityOrg || ad.user.role === "store_owner" || ad.user.id === ad.location.storeOwnerId) && (
                             <Button
                               variant="outline"
                               size="sm"
                               disabled={overriding === ad.id}
                               onClick={() => approveFree(ad)}
                               className="px-2.5 py-1 h-auto rounded-md text-[11px] font-semibold border-sky-300 text-sky-800 bg-sky-50 hover:bg-sky-100"
-                              title="For the store's owner, at their own store: live with no payment"
+                              title={ad.communityOrg ? "Community ad: live with no charge until its end date" : "For the store's owner, at their own store: live with no payment"}
                             >
-                              Approve free
+                              {ad.communityOrg ? "Approve community ad" : "Approve free"}
                             </Button>
                           )}
                           {ad.paymentStatus === "unpaid" && ad.status === "pending" && (

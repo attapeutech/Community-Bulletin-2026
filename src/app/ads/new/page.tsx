@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import { Home } from "lucide-react";
-import { LOCAL_AD_RADIUS_MILES, MAX_FREE_ADS_PER_STORE } from "@/types";
+import { LOCAL_AD_RADIUS_MILES, MAX_FREE_ADS_PER_STORE, MAX_COMMUNITY_ADS_PER_STORE, MAX_COMMUNITY_AD_DAYS } from "@/types";
 import { PosterSlide } from "@/components/display/PosterSlide";
 import { SaleTemplate } from "@/components/display/templates/SaleTemplate";
 import { EMPTY_SALE, POSTER_TITLE, SALE_LIMITS, hasQr, qrCaption, qrLabel, qrOffer, readSaleData, saleTemplateSchema, saleTitle, type SaleTemplateData } from "@/lib/ad-templates";
@@ -323,7 +323,19 @@ export default function NewAdPage() {
     return () => { current = false; };
   }, [onlyStoreId]);
   const forOwner = storeOwner && storeOwner.left > 0 && storeOwner.storeId === onlyStoreId && forOwnerOf === onlyStoreId ? storeOwner : null;
-  const isFreeStore = (l: Location) => multiStore && (forOwner?.storeId === l.id || (freeSpots[l.id] ?? 0) > 0);
+  // Admin: a community ad for a nonprofit, no charge, until an end date (picked on the Review step)
+  const [communityOn, setCommunityOn] = useState(false);
+  const [communityOrg, setCommunityOrg] = useState("");
+  const [communityEnds, setCommunityEnds] = useState("");
+  const community = isAdmin && multiStore && !forOwner && !asTest && communityOn;
+  const communityReady = communityOrg.trim().length >= 2 && !!communityEnds;
+  const pacificDay = (plusDays = 0) => {
+    const d = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + plusDays);
+    return d.toISOString().slice(0, 10);
+  };
+  const fmtDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
+  const isFreeStore = (l: Location) => multiStore && (community || forOwner?.storeId === l.id || (freeSpots[l.id] ?? 0) > 0);
   const payable = picked.filter((l) => !isFreeStore(l));
   const allFree = picked.length > 0 && payable.length === 0;
   const totalCents = payable.reduce((sum, l) => sum + l.pricePerRunCents, 0);
@@ -599,6 +611,7 @@ export default function NewAdPage() {
           isTest: asTest || undefined,
           demoId: demo?.id,
           forOwnerId: forOwner?.id,
+          community: community ? { org: communityOrg.trim(), endsOn: communityEnds } : undefined,
         }),
       });
       const json = await res.json();
@@ -607,8 +620,8 @@ export default function NewAdPage() {
       // a test ad skips payment: open the store's preview screen on it
       router.push(swapping ? "/dashboard/user" : demo ? `/dashboard/sales/${demo.leadId}#demos` : asTest
         ? `/display/${selectedLocation.slug}?preview=brand&ad=${json.data.id}`
-        // Posted for the store owner: on to Review Ads to approve it
-        : forOwner ? "/dashboard/approver"
+        // Posted for the store owner, or a community ad: on to Review Ads to approve it
+        : forOwner || community ? "/dashboard/approver"
         // A store owner's free ad has nothing to pay: back to My Ads, where it's waiting for review
         : json.data.payAdId ? `/ads/${json.data.payAdId}/payment` : "/dashboard/user?sent=free");
     } catch (e: any) {
@@ -740,7 +753,7 @@ export default function NewAdPage() {
             ? `${selectedLocation?.storeName ?? ""} · Shown only on this demo's private link, never on the store TV. No payment.`
             : swapping
             ? `${selectedLocation?.storeName ?? ""} · Replace your running ad with a new one for the same business, e.g. the next car for sale. No payment; your current ad keeps running until the new one is approved.`
-            : <>{forOwner ? "Free for the store's owner" : allFree ? "Free at your own store" : selectedLocation ? `${formatPrice((payable[0] ?? selectedLocation).pricePerRunCents)} + tax / 4 weeks` : "Priced per store · 4 weeks"} · Displayed on in-store screens at your chosen location.</>}
+            : <>{community ? "Community ad · no charge" : forOwner ? "Free for the store's owner" : allFree ? "Free at your own store" : selectedLocation ? `${formatPrice((payable[0] ?? selectedLocation).pricePerRunCents)} + tax / 4 weeks` : "Priced per store · 4 weeks"} · Displayed on in-store screens at your chosen location.</>}
           {/* Where the store is (one store picked): tap to open the map */}
           {selectedLocation && picked.length === 1 && (() => {
             const place = [selectedLocation.addressLine1?.trim(), selectedLocation.city?.name, [selectedLocation.state?.code, selectedLocation.postalCode?.code].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -1148,6 +1161,8 @@ export default function NewAdPage() {
                   ? <>Confirm the demo ad. No payment: it shows only on this demo&apos;s private link.</>
                   : swapping
                   ? <>Confirm the new version. We&apos;ll review it; once approved it replaces your current ad. No payment.</>
+                  : community
+                  ? <>Confirm the community ad. No charge. Next, approve it in Review Ads.</>
                   : forOwner
                   ? <>Confirm the ad. It goes in <strong>{forOwner.name}</strong>&apos;s account with no payment. Next, approve it in Review Ads.</>
                   : allFree
@@ -1168,7 +1183,7 @@ export default function NewAdPage() {
                         {picked.map((l) => (
                           <div key={l.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13 }}>
                             <span>📍 <strong>{l.storeName}</strong>{l.storeNumber && <StoreNumber value={l.storeNumber} />}</span>
-                            <span>{isFreeStore(l) ? "Free · your store" : formatPrice(l.pricePerRunCents)}</span>
+                            <span>{community ? "No charge" : isFreeStore(l) ? "Free · your store" : formatPrice(l.pricePerRunCents)}</span>
                           </div>
                         ))}
                       </div>
@@ -1181,6 +1196,12 @@ export default function NewAdPage() {
                     <div><span style={{ color: "#4A6B82" }}>Shown:</span> on the demo link only, until it expires · no payment</div>
                   ) : swapping ? (
                     <div><span style={{ color: "#4A6B82" }}>Runs:</span> from approval until <strong>{new Date(swapping.endedAt).toLocaleDateString("en-US", { dateStyle: "medium" })}</strong> (same end date) · no payment</div>
+                  ) : community ? (
+                    <>
+                      <div style={{ overflowWrap: "anywhere" }}><span style={{ color: "#4A6B82" }}>For:</span> <strong>{communityOrg.trim() || "(organization name)"}</strong> · community ad</div>
+                      <div><span style={{ color: "#4A6B82" }}>Price:</span> <strong style={{ color: "#0F766E" }}>No charge</strong></div>
+                      <div><span style={{ color: "#4A6B82" }}>Runs:</span> from approval until <strong>{communityEnds ? fmtDay(communityEnds) : "the end date"}</strong> (end of day), in spots paying advertisers haven&apos;t taken</div>
+                    </>
                   ) : allFree ? (
                     <>
                       {forOwner && <div style={{ overflowWrap: "anywhere" }}><span style={{ color: "#4A6B82" }}>Posted for:</span> <strong>{forOwner.name}</strong> · {forOwner.email}</div>}
@@ -1219,7 +1240,49 @@ export default function NewAdPage() {
                 </div>
               </div>
 
-              {isAdmin && !demo && !swapping && !forOwner && (
+              {isAdmin && multiStore && !forOwner && !asTest && (
+                <div style={{ background: "#F0FDFA", border: "1px solid #99F6E4", borderRadius: 8, padding: "12px 14px", marginBottom: 12, fontSize: 13, color: "#1A3A5C", lineHeight: 1.5 }}>
+                  <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={communityOn}
+                      onChange={e => setCommunityOn(e.target.checked)}
+                      style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0, accentColor: "#0F766E" }}
+                    />
+                    <span>
+                      <strong>Post as a community ad</strong> (admins only): for a nonprofit, at no charge. It runs until the date you pick, only in spots paying advertisers haven&apos;t taken, and doesn&apos;t renew. Up to {MAX_COMMUNITY_ADS_PER_STORE} per store. Ask the store owner first.
+                    </span>
+                  </label>
+                  {communityOn && (
+                    <div style={{ display: "grid", gap: 10, marginTop: 12, paddingLeft: 26 }}>
+                      <label style={{ display: "grid", gap: 4 }}>
+                        <span style={{ fontWeight: 600 }}>Organization</span>
+                        <input
+                          value={communityOrg}
+                          onChange={e => setCommunityOrg(e.target.value)}
+                          maxLength={100}
+                          placeholder="e.g. Everett Food Bank"
+                          style={{ border: "1px solid #C9DFF2", borderRadius: 6, padding: "8px 10px", fontSize: 14, background: "#fff", color: "#1A3A5C" }}
+                        />
+                      </label>
+                      <label style={{ display: "grid", gap: 4 }}>
+                        <span style={{ fontWeight: 600 }}>Runs until (the event date)</span>
+                        <input
+                          type="date"
+                          value={communityEnds}
+                          min={pacificDay()}
+                          max={pacificDay(MAX_COMMUNITY_AD_DAYS)}
+                          onChange={e => setCommunityEnds(e.target.value)}
+                          style={{ border: "1px solid #C9DFF2", borderRadius: 6, padding: "8px 10px", fontSize: 14, background: "#fff", color: "#1A3A5C", maxWidth: 220 }}
+                        />
+                        <span style={{ fontSize: 12, color: "#4A6B82" }}>It comes off the screen at the end of that day (Pacific).</span>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isAdmin && !demo && !swapping && !forOwner && !community && (
                 <label style={{ display: "flex", gap: 10, alignItems: "flex-start", background: "#F0F7FF", border: "1px solid #C9DFF2", borderRadius: 8, padding: "12px 14px", marginBottom: 12, fontSize: 13, color: "#1A3A5C", cursor: "pointer", lineHeight: 1.5 }}>
                   <input
                     type="checkbox"
@@ -1255,8 +1318,8 @@ export default function NewAdPage() {
 
               <div style={{ display: "flex", gap: 12, justifyContent: "space-between" }}>
                 <Btn secondary onClick={() => setStep(2)}>← Back</Btn>
-                <Btn onClick={submitAd} disabled={loading || (!asTest && !allFree && !localConfirmed)}>
-                  {loading ? "Submitting…" : editingAdId ? "Save changes →" : swapping ? "Send for review →" : demo ? "Add to demo →" : asTest ? "Post test ad →" : allFree ? "Submit for review →" : "Submit & Pay →"}
+                <Btn onClick={submitAd} disabled={loading || (community && !communityReady) || (!asTest && !allFree && !localConfirmed)}>
+                  {loading ? "Submitting…" : editingAdId ? "Save changes →" : swapping ? "Send for review →" : demo ? "Add to demo →" : asTest ? "Post test ad →" : community ? "Post community ad →" : allFree ? "Submit for review →" : "Submit & Pay →"}
                 </Btn>
               </div>
             </div>
@@ -1278,8 +1341,8 @@ export default function NewAdPage() {
             <div style={{ fontSize: 12, color: "#4A6B82", marginTop: 10 }}>
               {selectedLocation
                 ? picked.length > 1
-                  ? <>Showing at <strong style={{ color: ACCENT }}>{picked.length} stores</strong> · {allFree ? "free" : `${formatPrice(totalCents)} + tax / 4 weeks`}</>
-                  : <>Showing at <strong style={{ color: ACCENT }}>{selectedLocation.storeName}</strong> · {forOwner ? "free, for the owner" : allFree ? "free, your own store" : `${formatPrice(selectedLocation.pricePerRunCents)} + tax / 4 weeks`}</>
+                  ? <>Showing at <strong style={{ color: ACCENT }}>{picked.length} stores</strong> · {community ? "community ad, no charge" : allFree ? "free" : `${formatPrice(totalCents)} + tax / 4 weeks`}</>
+                  : <>Showing at <strong style={{ color: ACCENT }}>{selectedLocation.storeName}</strong> · {community ? "community ad, no charge" : forOwner ? "free, for the owner" : allFree ? "free, your own store" : `${formatPrice(selectedLocation.pricePerRunCents)} + tax / 4 weeks`}</>
                 : "Choose a store to see where your ad will run."}
             </div>
             {step < 3 && <ImageSizeGuide show={step === 1 ? "both" : design} />}

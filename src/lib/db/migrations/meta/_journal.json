@@ -260,6 +260,13 @@
       "when": 1796596257271,
       "tag": "0036_auto_assign_screens",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797811511979,
+      "tag": "0037_community_ads",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { and, count, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { addDays } from "date-fns";
 import { db } from "@/lib/db/client";
 import { ads, cities, locations, postalCodes, states, users } from "@/lib/db/schema";
@@ -6,7 +6,7 @@ import { notifyAdApproved } from "@/lib/notifications";
 import { sendAdApprovedEmail } from "@/lib/email/templates";
 import { formatLocationLabel } from "@/lib/location-label";
 import { pushDashboardUpdate, pushDisplayRefresh } from "@/lib/socket/notify";
-import { AD_DURATION_DAYS, MAX_FREE_ADS_PER_STORE } from "@/types";
+import { AD_DURATION_DAYS, MAX_COMMUNITY_AD_DAYS, MAX_COMMUNITY_ADS_PER_STORE, MAX_FREE_ADS_PER_STORE } from "@/types";
 
 /**
  * Free ads for store owners: a partner can run a few ads at their own store without paying.
@@ -14,13 +14,69 @@ import { AD_DURATION_DAYS, MAX_FREE_ADS_PER_STORE } from "@/types";
  * - Payment status "free", no payment row, so Revenue, Earnings and Sales Tax never see them
  * - Screens show them only in spots paying advertisers haven't taken (onScreen in ad-filters.ts)
  * - They keep running: the daily job extends them while the advertiser still owns the store
+ *
+ * Community ads (ads.communityOrg set): an admin posts one at no charge for a nonprofit, at any store.
+ * - Also payment status "free", so the same screen rule and the same left-out-of-revenue rule apply
+ * - Run until the end date the admin picked (end of that day, Pacific); never extended or renewed
+ * - Up to MAX_COMMUNITY_ADS_PER_STORE per store, separate from the owner's MAX_FREE_ADS_PER_STORE
+ * - No approval notice or email: the advertiser on record is the admin who posted it
  */
+
+const PACIFIC = "America/Los_Angeles";
+
+/** Today in Pacific time, "YYYY-MM-DD" */
+export function pacificToday(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: PACIFIC, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+/** 11:59:59 PM Pacific on "YYYY-MM-DD", as a Date */
+export function endOfPacificDay(day: string) {
+  const [y, m, d] = day.split("-").map(Number);
+  const guess = Date.UTC(y, m - 1, d, 23, 59, 59);
+  // How far Pacific clocks are from UTC on that day (-7 or -8 hours)
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: PACIFIC, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).formatToParts(new Date(guess)).map((x) => [x.type, x.value]),
+  );
+  const offset = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - guess;
+  return new Date(guess - offset);
+}
+
+/** Checks a community ad's end date: an error message, or null when it's fine */
+export function communityEndError(day: string, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T12:00:00Z`))) return "Pick the date the ad should end.";
+  const today = pacificToday(now);
+  if (day < today) return "The end date has already passed.";
+  const last = new Date(`${today}T12:00:00Z`);
+  last.setUTCDate(last.getUTCDate() + MAX_COMMUNITY_AD_DAYS);
+  if (day > last.toISOString().slice(0, 10)) return `A community ad can run at most ${MAX_COMMUNITY_AD_DAYS} days.`;
+  return null;
+}
+
+/** Community ads running or waiting for review at each store (store id → count) */
+export async function communityAdCounts(storeIds: string[], now = new Date(), excludeAdId?: string) {
+  if (storeIds.length === 0) return new Map<string, number>();
+  const rows = await db
+    .select({ id: ads.locationId, used: count() })
+    .from(ads)
+    .where(and(
+      inArray(ads.locationId, storeIds),
+      isNotNull(ads.communityOrg),
+      eq(ads.paymentStatus, "free"),
+      or(eq(ads.status, "pending"), and(eq(ads.status, "approved"), gte(ads.endedAt, now))),
+      excludeAdId ? sql`${ads.id} <> ${excludeAdId}` : undefined,
+    ))
+    .groupBy(ads.locationId);
+  return new Map(rows.map((r) => [r.id, Number(r.used)]));
+}
 async function approve(adId: string, reviewerId: string, now = new Date()) {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select({
         status: ads.status, paymentStatus: ads.paymentStatus, isTest: ads.isTest, demoId: ads.demoId,
-        userId: ads.userId, locationId: ads.locationId,
+        userId: ads.userId, locationId: ads.locationId, communityOrg: ads.communityOrg, endedAt: ads.endedAt,
       })
       .from(ads).where(eq(ads.id, adId)).limit(1);
     if (!row) return { ok: false as const, code: 404, error: "Ad not found" };
@@ -33,20 +89,48 @@ async function approve(adId: string, reviewerId: string, now = new Date()) {
     const [store] = await tx
       .select({ storeOwnerId: locations.storeOwnerId, isActive: locations.isActive, storeName: locations.storeName })
       .from(locations).where(eq(locations.id, row.locationId)).limit(1).for("update");
+    if (!store.isActive) return { ok: false as const, code: 409, error: `${store.storeName} is deactivated` };
+
+    // A community ad: its own limit, and it runs until the end date picked when it was posted
+    if (row.communityOrg) {
+      if (row.endedAt <= now) {
+        return { ok: false as const, code: 409, error: "This community ad's end date has passed. Change its end date first." };
+      }
+      const [{ running }] = await tx
+        .select({ running: count() })
+        .from(ads)
+        .where(and(
+          eq(ads.locationId, row.locationId), eq(ads.status, "approved"), eq(ads.paymentStatus, "free"),
+          isNotNull(ads.communityOrg), gte(ads.endedAt, now),
+        ));
+      if (running >= MAX_COMMUNITY_ADS_PER_STORE) {
+        return {
+          ok: false as const, code: 409,
+          error: `${store.storeName} already has ${running} community ads running (the limit is ${MAX_COMMUNITY_ADS_PER_STORE}). End one first.`,
+        };
+      }
+      const [ad] = await tx
+        .update(ads)
+        .set({ status: "approved", reviewNote: null, reviewedBy: reviewerId, reviewedAt: now, startedAt: now, updatedAt: now })
+        .where(and(eq(ads.id, adId), eq(ads.status, "pending"), eq(ads.paymentStatus, "free")))
+        .returning();
+      if (!ad) return { ok: false as const, code: 409, error: "This ad just changed. Refresh and try again." };
+      return { ok: true as const, ad };
+    }
+
     if (store.storeOwnerId !== row.userId) {
       return {
         ok: false as const, code: 409,
         error: `Free ads are for the store's owner, and this advertiser isn't set as the owner of ${store.storeName}. If they are, choose them under Store owner on the store's edit page, then try again.`,
       };
     }
-    if (!store.isActive) return { ok: false as const, code: 409, error: `${store.storeName} is deactivated` };
 
     const [{ running }] = await tx
       .select({ running: count() })
       .from(ads)
       .where(and(
         eq(ads.locationId, row.locationId), eq(ads.status, "approved"),
-        eq(ads.paymentStatus, "free"), gte(ads.endedAt, now),
+        eq(ads.paymentStatus, "free"), isNull(ads.communityOrg), gte(ads.endedAt, now),
       ));
     if (running >= MAX_FREE_ADS_PER_STORE) {
       return {
@@ -69,7 +153,7 @@ async function approve(adId: string, reviewerId: string, now = new Date()) {
   });
 }
 
-/** Approve a store owner's free ad, then refresh the screen and tell the owner (Review Ads and the Admin Panel) */
+/** Approve a store owner's free ad or a community ad, then refresh the screen and tell the owner (Review Ads and the Admin Panel) */
 export async function approveFreeAd(adId: string, reviewerId: string) {
   const result = await approve(adId, reviewerId);
   if (!result.ok) return result;
@@ -95,6 +179,8 @@ export async function approveFreeAd(adId: string, reviewerId: string) {
       .limit(1);
     pushDisplayRefresh(row.location.slug).catch(console.error);
     pushDashboardUpdate({ adId, status: "approved", locationSlug: row.location.slug }).catch(console.error);
+    // A community ad's advertiser on record is the admin who posted it: no notice or email
+    if (ad.communityOrg) return result;
     await notifyAdApproved(adId, ad.userId, ad.title, ad.endedAt, { free: true });
     const email = await sendAdApprovedEmail({
       to: row.user.email,
@@ -126,6 +212,7 @@ export async function freeAdSpots(userId: string, now = new Date()) {
     .leftJoin(ads, and(
       eq(ads.locationId, locations.id),
       eq(ads.paymentStatus, "free"),
+      isNull(ads.communityOrg),
       or(eq(ads.status, "pending"), and(eq(ads.status, "approved"), gte(ads.endedAt, now))),
     ))
     .where(and(eq(locations.storeOwnerId, userId), eq(locations.isActive, true)))
@@ -147,6 +234,7 @@ export async function extendFreeAds(now = new Date()) {
       eq(ads.paymentStatus, "free"),
       eq(ads.isTest, false),
       isNull(ads.demoId),
+      isNull(ads.communityOrg),   // community ads end on the date picked
       lt(ads.endedAt, addDays(now, 7)),
       sql`exists (select 1 from ${locations} where ${locations.id} = ${ads.locationId} and ${locations.storeOwnerId} = ${ads.userId} and ${locations.isActive})`,
     ))

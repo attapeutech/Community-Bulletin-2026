@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
         imageUrl: ads.imageUrl,
         status: ads.status,
         paymentStatus: ads.paymentStatus,
+        communityOrg: ads.communityOrg,
         reviewNote: ads.reviewNote,
         startedAt: ads.startedAt,
         endedAt: ads.endedAt,

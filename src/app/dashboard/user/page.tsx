@@ -58,6 +58,7 @@ export default async function UserDashboard({ searchParams }: { searchParams: Pr
       imageUrl: ads.imageUrl,
       status: ads.status,
       paymentStatus: ads.paymentStatus,
+      communityOrg: ads.communityOrg,
       startedAt: ads.startedAt,
       endedAt: ads.endedAt,
       createdAt: ads.createdAt,
@@ -267,9 +268,9 @@ export default async function UserDashboard({ searchParams }: { searchParams: Pr
                       <div style={{ fontSize: 11, color: "var(--cb-ink-2)", marginTop: 1 }}>
                         {ad.status === "approved" ? "Runs" : "Ran"}{" "}
                         {new Date(ad.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                        {ad.status === "approved" && ad.paymentStatus === "free"
+                        {ad.status === "approved" && ad.paymentStatus === "free" && !ad.communityOrg
                           ? " on, while the screen has open spots"
-                          : <>{" – "}{new Date(ad.endedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</>}
+                          : <>{" – "}{new Date(ad.endedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" })}</>}
                       </div>
                     )}
                     <div style={{ fontSize: 11, color: "var(--cb-ink-3)", marginTop: 2 }}>

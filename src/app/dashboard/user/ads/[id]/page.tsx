@@ -244,10 +244,10 @@ export default async function AdDetailPage({
         <Row
           label="Run dates"
           value={
-            ad.status === "approved" && ad.paymentStatus === "free"
+            ad.status === "approved" && ad.paymentStatus === "free" && !ad.communityOrg
               ? `Since ${new Date(ad.startedAt).toLocaleDateString("en-US", { dateStyle: "long" })}. Keeps running while the store's screen has open spots; paying advertisers come first.`
               : ad.status === "approved"
-              ? `${new Date(ad.startedAt).toLocaleDateString("en-US", { dateStyle: "long" })} – ${new Date(ad.endedAt).toLocaleDateString("en-US", { dateStyle: "long" })}`
+              ? `${new Date(ad.startedAt).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "America/Los_Angeles" })} – ${new Date(ad.endedAt).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "America/Los_Angeles" })}`
               : "Set upon approval"
           }
         />

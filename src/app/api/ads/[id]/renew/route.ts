@@ -19,7 +19,7 @@ export async function PATCH(
     const role = (session.user as any).role as string;
     const { id } = await params;
 
-    const [ad] = await db.select({ userId: ads.userId, status: ads.status, title: ads.title, locationId: ads.locationId, storeName: locations.storeName })
+    const [ad] = await db.select({ userId: ads.userId, status: ads.status, title: ads.title, locationId: ads.locationId, storeName: locations.storeName, communityOrg: ads.communityOrg })
       .from(ads).innerJoin(locations, eq(ads.locationId, locations.id)).where(eq(ads.id, id)).limit(1);
 
     if (!ad) return NextResponse.json({ success: false, error: "Ad not found" }, { status: 404 });
@@ -28,6 +28,10 @@ export async function PATCH(
     }
     if (ad.status !== "expired" && ad.status !== "cancelled") {
       return NextResponse.json({ success: false, error: "Only expired or cancelled ads can be renewed" }, { status: 400 });
+    }
+
+    if (ad.communityOrg) {
+      return NextResponse.json({ success: false, error: "A community ad ends on its event date and can't be renewed. Post a new one for the next event." }, { status: 400 });
     }
 
     const now = new Date();

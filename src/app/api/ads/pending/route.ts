@@ -20,6 +20,8 @@ export async function GET() {
         templateData: ads.templateData,
         status: ads.status,
         paymentStatus: ads.paymentStatus,
+        communityOrg: ads.communityOrg,
+        endedAt: ads.endedAt,
         createdAt: ads.createdAt,
         user: {
           id: users.id,

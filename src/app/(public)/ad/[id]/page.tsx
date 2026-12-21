@@ -60,6 +60,7 @@ export default async function PublicAdDetailPage({
       startedAt: ads.startedAt,
       endedAt: ads.endedAt,
       paymentStatus: ads.paymentStatus,
+      communityOrg: ads.communityOrg,
       contactPhone:   ads.contactPhone,
       contactAddress: ads.contactAddress,
       contactWebsite: ads.contactWebsite,
@@ -90,7 +91,7 @@ export default async function PublicAdDetailPage({
   const fullAddress = `${row.addressLine1}${row.addressLine2 ? `, ${row.addressLine2}` : ""}, ${row.cityName}, ${row.stateCode} ${row.postalCode}`;
 
   const fmt = (d: Date) =>
-    d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" });
 
   return (
     <div style={{ minHeight: "100vh", background: "#F4F7FB", padding: "32px 16px" }}>
@@ -183,7 +184,7 @@ export default async function PublicAdDetailPage({
           )}
 
           <Row label="Run dates">
-            <span style={{ color: "#1A3A5C" }}>{row.paymentStatus === "free" ? `Since ${fmt(row.startedAt)}` : `${fmt(row.startedAt)} – ${fmt(row.endedAt)}`}</span>
+            <span style={{ color: "#1A3A5C" }}>{row.paymentStatus === "free" && !row.communityOrg ? `Since ${fmt(row.startedAt)}` : `${fmt(row.startedAt)} – ${fmt(row.endedAt)}`}</span>
           </Row>
 
           <Row label="Ad ID" last>

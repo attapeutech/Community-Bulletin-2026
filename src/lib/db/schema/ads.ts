@@ -21,7 +21,7 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "refunded",
   "refund_pending",
   "failed",
-  "free",   // a store owner's ad at their own store, approved without payment (src/lib/free-ads.ts)
+  "free",   // no payment: a store owner's ad at their own store, or a community ad (communityOrg; src/lib/free-ads.ts)
 ]);
 
 export const ads = pgTable("ads", {
@@ -70,6 +70,10 @@ export const ads = pgTable("ads", {
   // Built-in template ("sale", …) drawn by the screen from templateData; null = the advertiser's own image
   template: text("template"),
   templateData: jsonb("template_data"),
+  // Community ad: an admin posted it at no charge for this nonprofit (payment status "free"). It runs until the
+  // end date the admin picked (endedAt), in spots paying advertisers haven't taken, and never renews by itself.
+  // Not counted in the store owner's free ads. null = not a community ad. See src/lib/free-ads.ts.
+  communityOrg: text("community_org"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
